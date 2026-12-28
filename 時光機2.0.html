@@ -1,0 +1,2050 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>時光軸 Chronos — 橫向視覺化歷史與事件時間軸</title>
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Inter, JetBrains Mono & Noto Sans TC -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Noto+Sans+TC:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"Inter"', '"Noto Sans TC"', 'sans-serif'],
+            mono: ['"JetBrains Mono"', '"Inter"', 'monospace'],
+          },
+          colors: {
+            navy: {
+              900: '#0b2545',
+              800: '#132c4c',
+              700: '#1d3f6b',
+              100: '#e8eef5',
+              50: '#f4f6f9',
+            }
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    :root {
+      color-scheme: light;
+    }
+
+    body {
+      background-color: #ffffff;
+      color: #1e293b;
+      overflow-x: hidden;
+    }
+
+    /* 俐落淺色捲軸 */
+    ::-webkit-scrollbar {
+      width: 8px;
+      height: 8px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #f4f6f9;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #cbd5e1;
+      border-radius: 9999px;
+      border: 2px solid #f4f6f9;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #94a3b8;
+    }
+
+    /* 時間軸畫布拖曳游標與淺灰學術格線 */
+    #timelineViewport {
+      cursor: grab;
+      user-select: none;
+      -webkit-user-select: none;
+      background-color: #ffffff;
+      background-image:
+        linear-gradient(to right, rgba(209, 217, 230, 0.35) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(209, 217, 230, 0.18) 1px, transparent 1px);
+      background-size: 80px 100%, 100% 64px;
+    }
+    #timelineViewport.is-dragging {
+      cursor: grabbing;
+    }
+
+    /* 主時間軸深海軍藍實線 */
+    .axis-core-line {
+      background: #0b2545;
+      height: 2px;
+    }
+
+    /* -----------------------------------------------------------
+       關鍵修復：徹底消除 Hover 抖動 Bug
+       外層 .timeline-node 與 .node-card 的幾何邊界與 hit-box 完全固定，
+       不對 hovered 元素使用 translateY 或 scale 改變位置/碰撞箱！
+       僅透過 border-color、background-color 與 box-shadow 做平滑視覺回饋。
+       ----------------------------------------------------------- */
+    .timeline-node {
+      transition: opacity 0.18s ease;
+    }
+    .timeline-node:hover,
+    .timeline-node.is-highlighted {
+      z-index: 40 !important;
+    }
+    .timeline-node .node-card {
+      transition: border-color 0.15s ease, box-shadow 0.15s ease, background-color 0.15s ease;
+    }
+    .timeline-node:hover .node-card,
+    .timeline-node.is-highlighted .node-card {
+      border-color: #0b2545 !important;
+      background-color: #f8fafc !important;
+      box-shadow: 0 0 0 2px rgba(11, 37, 69, 0.14), 0 8px 20px rgba(11, 37, 69, 0.12);
+    }
+    .timeline-node .node-dot {
+      transition: box-shadow 0.15s ease;
+    }
+    .timeline-node:hover .node-dot,
+    .timeline-node.is-highlighted .node-dot {
+      box-shadow: 0 0 0 4px rgba(11, 37, 69, 0.18);
+    }
+    .timeline-node .node-stem {
+      transition: opacity 0.15s ease;
+    }
+    .timeline-node:hover .node-stem,
+    .timeline-node.is-highlighted .node-stem {
+      opacity: 1 !important;
+    }
+
+    /* 浮動預覽卡片嚴格禁止攔截滑鼠事件 */
+    #hoverTooltip {
+      pointer-events: none !important;
+    }
+
+    /* 縮放滑桿自訂樣式（深海軍藍） */
+    input[type="range"].navy-slider {
+      -webkit-appearance: none;
+      appearance: none;
+      background: #d1d9e6;
+      height: 4px;
+      border-radius: 9999px;
+      outline: none;
+    }
+    input[type="range"].navy-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: #0b2545;
+      cursor: pointer;
+      border: 2px solid #ffffff;
+      box-shadow: 0 1px 4px rgba(11, 37, 69, 0.35);
+    }
+
+    .fade-in {
+      animation: fadeIn 0.18s ease-out forwards;
+    }
+    @keyframes fadeIn {
+      from { opacity: 0; }
+      to { opacity: 1; }
+    }
+  </style>
+</head>
+<body class="bg-white text-[#1e293b] min-h-screen flex flex-col font-sans selection:bg-[#0b2545]/15 selection:text-[#0b2545]">
+
+  <!-- 頂部控制導覽列：深海軍藍學術標題風格 -->
+  <header class="sticky top-0 z-30 bg-[#0b2545] text-white shadow-sm">
+    <div class="max-w-[1920px] mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
+      <!-- 品牌識別 -->
+      <div class="flex items-center gap-3 shrink-0">
+        <div class="w-9 h-9 rounded-lg bg-white/10 border border-white/20 flex items-center justify-center text-white">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M3 12h18M7 12V7m5 5V5m5 7v5m-10 0h10"/>
+            <circle cx="7" cy="7" r="1.5" fill="currentColor"/>
+            <circle cx="12" cy="5" r="1.5" fill="currentColor"/>
+            <circle cx="17" cy="17" r="1.5" fill="currentColor"/>
+          </svg>
+        </div>
+        <div>
+          <h1 class="text-base sm:text-lg font-bold tracking-tight text-white flex items-center gap-2">
+            時光軸 <span class="text-[11px] font-mono font-medium uppercase tracking-widest text-[#cbd5e1] px-1.5 py-0.5 rounded bg-white/10 border border-white/20">Chronos</span>
+          </h1>
+          <p class="text-[11px] text-[#cbd5e1] hidden sm:block leading-none mt-0.5">橫向視覺化・可縮放編輯式時間軸</p>
+        </div>
+      </div>
+
+      <!-- 中間：區間導覽與尺度切換 -->
+      <div class="flex items-center gap-2 sm:gap-3 flex-wrap justify-center">
+        <div class="relative flex items-center bg-[#132c4c] border border-white/15 rounded-lg p-0.5">
+          <button id="prevPeriodBtn" title="上一區間 (←)" class="p-1.5 rounded-md hover:bg-white/10 text-[#cbd5e1] hover:text-white transition">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/></svg>
+          </button>
+          <button id="currentPeriodBtn" type="button" title="點擊自訂想看的時間範圍" class="group flex items-center gap-1.5 px-2 sm:px-3 py-1 rounded-md hover:bg-white/10 transition">
+            <span id="currentPeriodLabel" class="text-xs sm:text-sm font-mono font-bold text-white whitespace-nowrap min-w-[96px] text-center"></span>
+            <svg class="w-3.5 h-3.5 text-[#cbd5e1]/70 group-hover:text-white transition" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"/>
+            </svg>
+          </button>
+          <button id="nextPeriodBtn" title="下一區間 (→)" class="p-1.5 rounded-md hover:bg-white/10 text-[#cbd5e1] hover:text-white transition">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/></svg>
+          </button>
+
+          <!-- 點擊區間標籤彈出的「自訂時間範圍」編輯視窗 -->
+          <div id="periodEditorPopover" class="hidden absolute top-full left-1/2 -translate-x-1/2 mt-2 z-50 w-72 bg-white text-[#1e293b] border border-[#d1d9e6] rounded-xl shadow-2xl p-4 space-y-3 fade-in">
+            <div class="flex items-center justify-between">
+              <h4 class="text-xs font-bold text-[#0b2545]">自訂想看的時間範圍</h4>
+              <button id="closePeriodPopoverBtn" type="button" class="text-[#64748b] hover:text-[#0b2545] p-0.5 rounded">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+              </button>
+            </div>
+            <div class="grid grid-cols-2 gap-2.5">
+              <div>
+                <label for="popoverStartYear" class="block text-[11px] font-semibold text-[#64748b] mb-1">起始年份</label>
+                <input id="popoverStartYear" type="number" min="1" max="9999" class="w-full px-2.5 py-1.5 rounded-lg bg-[#f4f6f9] border border-[#cbd5e1] focus:border-[#0b2545] focus:bg-white text-sm font-mono font-bold text-[#0b2545] focus:outline-none" />
+              </div>
+              <div>
+                <label for="popoverEndYear" class="block text-[11px] font-semibold text-[#64748b] mb-1">結束年份</label>
+                <input id="popoverEndYear" type="number" min="1" max="9999" class="w-full px-2.5 py-1.5 rounded-lg bg-[#f4f6f9] border border-[#cbd5e1] focus:border-[#0b2545] focus:bg-white text-sm font-mono font-bold text-[#0b2545] focus:outline-none" />
+              </div>
+            </div>
+            <div id="popoverSpanPreview" class="text-[11px] text-[#64748b] font-mono text-center bg-[#f8fafc] border border-[#e2e8f0] rounded-md py-1"></div>
+            <div class="flex items-center justify-end gap-2 pt-1">
+              <button id="cancelPeriodPopoverBtn" type="button" class="px-3 py-1.5 rounded-lg border border-[#cbd5e1] hover:bg-[#f4f6f9] text-xs font-medium text-[#1e293b] transition">取消</button>
+              <button id="applyPeriodPopoverBtn" type="button" class="px-3.5 py-1.5 rounded-lg bg-[#0b2545] hover:bg-[#132c4c] text-white text-xs font-bold transition">套用範圍</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- 尺度切換器：日 | 月 | 年 | 5年 | 10年 | 自訂 -->
+        <div class="flex items-center bg-[#132c4c] border border-white/15 rounded-lg p-0.5">
+          <button data-scale="day" class="scale-btn px-2.5 sm:px-3 py-1 rounded-md text-xs sm:text-sm font-medium transition">日</button>
+          <button data-scale="month" class="scale-btn px-2.5 sm:px-3 py-1 rounded-md text-xs sm:text-sm font-medium transition">月</button>
+          <button data-scale="year" class="scale-btn px-2.5 sm:px-3 py-1 rounded-md text-xs sm:text-sm font-medium transition">年</button>
+          <button data-scale="5y" class="scale-btn px-2.5 sm:px-3 py-1 rounded-md text-xs sm:text-sm font-medium transition">5年</button>
+          <button data-scale="10y" class="scale-btn px-2.5 sm:px-3 py-1 rounded-md text-xs sm:text-sm font-medium transition">10年</button>
+          <button data-scale="custom" class="scale-btn px-2.5 sm:px-3 py-1 rounded-md text-xs sm:text-sm font-medium transition">自訂</button>
+        </div>
+
+        <!-- 自訂年數內嵌輸入列 -->
+        <div id="customRangeBar" class="hidden items-center gap-1.5 bg-[#132c4c] border border-white/15 rounded-lg px-2 py-1 text-xs">
+          <span class="text-[#cbd5e1]">從</span>
+          <input id="customStartYearInput" type="number" min="1" max="9999" class="w-16 px-1.5 py-0.5 rounded bg-white text-[#0b2545] font-mono font-bold text-xs focus:outline-none" />
+          <span class="text-[#cbd5e1]">年起，共</span>
+          <input id="customYearsInput" type="number" min="1" max="500" class="w-14 px-1.5 py-0.5 rounded bg-white text-[#0b2545] font-mono font-bold text-xs focus:outline-none" />
+          <span class="text-[#cbd5e1]">年</span>
+          <button id="applyCustomRangeBtn" type="button" class="px-2 py-0.5 rounded bg-white text-[#0b2545] font-bold hover:bg-[#e8eef5] transition">套用</button>
+        </div>
+      </div>
+
+      <!-- 右側工具按鈕 -->
+      <div class="flex items-center gap-2 shrink-0">
+        <button id="todayBtn" type="button" class="px-2.5 sm:px-3 py-1.5 rounded-lg border border-white/25 hover:bg-white/10 text-xs font-semibold text-white transition">
+          今天
+        </button>
+        <input id="importFileInput" type="file" accept=".json,application/json" class="hidden" />
+        <button id="importBtn" type="button" title="匯入 JSON 備份檔案" class="px-2.5 sm:px-3 py-1.5 rounded-lg border border-white/25 hover:bg-white/10 text-xs font-semibold text-white transition">
+          匯入
+        </button>
+        <button id="exportBtn" type="button" title="匯出所有事件為 JSON 備份檔" class="px-2.5 sm:px-3 py-1.5 rounded-lg border border-white/25 hover:bg-white/10 text-xs font-semibold text-white transition">
+          匯出
+        </button>
+        <button id="clearAllEventsBtn" type="button" title="清空所有事件紀錄" class="px-2.5 sm:px-3 py-1.5 rounded-lg border border-[#e2a3aa]/50 hover:bg-[#8c2f39] text-xs font-semibold text-[#ffd6dc] hover:text-white transition">
+          清空全部
+        </button>
+        <button id="saveBtn" type="button" title="儲存目前所有事件 (Ctrl+S)" class="flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg bg-[#1d3f6b] border border-white/25 hover:bg-[#255085] text-xs font-semibold text-white transition">
+          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8 7H5a2 2 0 00-2 2v9a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-3m-1 4l-3 3m0 0l-3-3m3 3V4"/></svg>
+          <span>儲存</span>
+        </button>
+        <button id="addEventBtn" type="button" class="flex items-center gap-1.5 px-3 sm:px-3.5 py-1.5 rounded-lg bg-white hover:bg-[#e8eef5] text-[#0b2545] text-xs font-bold transition shadow-sm">
+          <span>＋ 新增事件</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- 國家 / 版面獨立分頁列 -->
+  <div class="bg-[#132c4c] border-b border-white/10">
+    <div class="max-w-[1920px] mx-auto px-4 sm:px-6 py-1.5 flex items-center justify-between gap-3 overflow-x-auto">
+      <div class="flex items-center gap-2 shrink-0">
+        <span class="text-[11px] font-semibold text-[#cbd5e1] tracking-wider uppercase flex items-center gap-1.5 shrink-0 mr-1">
+          <svg class="w-3.5 h-3.5 text-[#94a3b8]" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3.055 11H5a2 2 0 012 2v1a2 2 0 002 2 2 2 0 012 2v2.945M8 3.935V5.5A2.5 2.5 0 0010.5 8h.5a2 2 0 012 2 2 2 0 104 0 2 2 0 012-2h1.064M15 20.488V18a2 2 0 012-2h3.064M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+          國家版面
+        </span>
+        <div id="countryTabsBar" class="flex items-center gap-1.5"></div>
+      </div>
+      <div class="flex items-center gap-1.5 shrink-0">
+        <button id="addCountryBtn" type="button" class="px-2.5 py-1 rounded-md bg-white/10 hover:bg-white/20 border border-white/20 text-[11px] font-semibold text-white transition whitespace-nowrap">
+          ＋ 新增國家
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 篩選、搜尋與縮放控制列 -->
+  <div class="bg-[#f4f6f9] border-b border-[#d1d9e6]">
+    <div class="max-w-[1920px] mx-auto px-4 sm:px-6 py-2.5 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex flex-wrap items-center gap-2">
+        <div class="relative">
+          <svg class="w-3.5 h-3.5 text-[#64748b] absolute left-2.5 top-1/2 -translate-y-1/2" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35M17 11a6 6 0 11-12 0 6 6 0 0112 0z"/></svg>
+          <input id="searchInput" type="text" placeholder="搜尋事件標題或備註..." class="pl-8 pr-7 py-1 rounded-md bg-white border border-[#cbd5e1] focus:border-[#0b2545] text-xs text-[#1e293b] placeholder-[#94a3b8] focus:outline-none w-48 sm:w-56" />
+          <button id="clearSearchBtn" type="button" class="hidden absolute right-2 top-1/2 -translate-y-1/2 text-[#94a3b8] hover:text-[#0b2545]">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+          </button>
+        </div>
+        <div id="categoryFilterBar" class="flex flex-wrap items-center gap-1.5"></div>
+      </div>
+
+      <!-- 縮放控制 -->
+      <div class="flex items-center gap-2 text-xs text-[#475569]">
+        <button id="zoomOutBtn" type="button" title="縮小" class="w-6 h-6 rounded border border-[#cbd5e1] bg-white hover:border-[#0b2545] text-[#0b2545] font-bold flex items-center justify-center transition">−</button>
+        <input id="zoomSlider" type="range" min="0.5" max="2.6" step="0.05" value="1" class="navy-slider w-24 sm:w-28" />
+        <button id="zoomInBtn" type="button" title="放大" class="w-6 h-6 rounded border border-[#cbd5e1] bg-white hover:border-[#0b2545] text-[#0b2545] font-bold flex items-center justify-center transition">＋</button>
+        <span id="zoomPercentLabel" class="font-mono text-[11px] font-semibold text-[#0b2545] w-10 text-right">100%</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- 主工作區：左側獨立清單欄 + 右側橫向時間軸畫布 -->
+  <main class="flex-1 flex flex-col lg:flex-row min-h-0 max-w-[1920px] w-full mx-auto">
+    <!-- 左側獨立事件對照清單 -->
+    <aside id="eventListSidebar" class="w-full lg:w-[360px] xl:w-[400px] shrink-0 bg-[#f8fafc] border-b lg:border-b-0 lg:border-r border-[#d1d9e6] flex flex-col max-h-[340px] lg:max-h-[calc(100vh-116px)]">
+      <div class="px-4 py-3 bg-[#0b2545] text-white flex items-center justify-between gap-2 shrink-0">
+        <div class="flex items-center gap-2">
+          <span class="w-2 h-2 rounded-sm bg-white/80"></span>
+          <h2 class="text-xs sm:text-sm font-bold tracking-wide">事件對照清單總覽</h2>
+          <span id="listCountBadge" class="px-2 py-0.5 rounded bg-white/15 border border-white/25 text-[11px] font-mono">0 筆</span>
+        </div>
+        <button id="toggleDrawerBtn" type="button" title="收合 / 展開清單" class="p-1 rounded hover:bg-white/15 text-[#cbd5e1] hover:text-white transition">
+          <svg id="drawerChevron" class="w-4 h-4 rotate-180 transition-transform" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/></svg>
+        </button>
+      </div>
+      <div id="eventListDrawer" class="flex-1 overflow-y-auto p-3 space-y-2.5"></div>
+    </aside>
+
+    <!-- 右側橫向視覺化時間軸畫布 -->
+    <section class="flex-1 flex flex-col min-w-0 bg-white relative">
+      <div id="timelineViewport" class="flex-1 overflow-x-auto overflow-y-hidden relative min-h-[540px] lg:min-h-[calc(100vh-116px)]">
+        <div id="timelineCanvas" class="relative h-full min-h-[540px]">
+          <div id="ticksLayer" class="absolute inset-0"></div>
+          <div id="durationBarsLayer" class="absolute inset-0 pointer-events-none"></div>
+          <div class="axis-core-line absolute left-0 right-0 top-1/2 -translate-y-1/2 z-10 pointer-events-none"></div>
+          <div id="todayMarkerLayer" class="absolute inset-0 pointer-events-none z-10"></div>
+          <div id="eventsLayer" class="absolute inset-0 z-20"></div>
+        </div>
+      </div>
+      <div class="px-4 py-1.5 bg-[#f4f6f9] border-t border-[#d1d9e6] text-[11px] text-[#64748b] flex flex-wrap items-center justify-between gap-2">
+        <span>提示：滑鼠拖曳平移時間軸・滾輪縮放刻度・雙擊空白處新增事件・點擊上方區間文字可自訂起訖年份</span>
+        <span class="font-mono text-[#0b2545]/70">Chronos Editorial Theme</span>
+      </div>
+    </section>
+  </main>
+
+  <!-- 穩定不閃爍的浮動預覽卡片 -->
+  <div id="hoverTooltip" class="fixed z-[55] hidden max-w-[290px] bg-white border border-[#0b2545]/25 rounded-xl shadow-xl p-3 space-y-1.5">
+    <div class="flex items-center justify-between gap-2">
+      <span id="tooltipCategory" class="px-2 py-0.5 rounded-full text-[10px] font-bold"></span>
+      <span id="tooltipRange" class="text-[10px] font-mono text-[#64748b]"></span>
+    </div>
+    <div id="tooltipTitle" class="text-xs font-bold text-[#0b2545]"></div>
+    <div id="tooltipDesc" class="text-[11px] text-[#475569] leading-relaxed line-clamp-3"></div>
+  </div>
+
+  <!-- 新增 / 編輯事件彈窗 -->
+  <div id="eventModal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-[#0b2545]/45 backdrop-blur-[2px]">
+    <div class="w-full max-w-lg bg-white border border-[#d1d9e6] rounded-xl shadow-2xl overflow-hidden fade-in">
+      <div class="px-5 py-3.5 bg-[#0b2545] text-white flex items-center justify-between">
+        <h3 id="modalTitle" class="text-sm font-bold tracking-wide">新增事件</h3>
+        <button id="closeModalBtn" type="button" class="p-1 rounded-lg hover:bg-white/15 text-[#cbd5e1] hover:text-white transition">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+        </button>
+      </div>
+
+      <form id="eventForm" class="p-5 space-y-4">
+        <input type="hidden" id="eventId" />
+
+        <div>
+          <label for="eventTitle" class="block text-xs font-bold text-[#0b2545] mb-1.5">事件標題</label>
+          <input id="eventTitle" type="text" required placeholder="例如：核心引擎 v2.0 正式上線" class="w-full px-3.5 py-2 rounded-lg bg-[#f8fafc] border border-[#cbd5e1] focus:border-[#0b2545] focus:bg-white text-sm text-[#1e293b] focus:outline-none" />
+        </div>
+
+        <div>
+          <label for="eventCountry" class="block text-xs font-bold text-[#0b2545] mb-1.5">所屬國家 / 版面</label>
+          <select id="eventCountry" class="w-full px-3 py-2 rounded-lg bg-[#f8fafc] border border-[#cbd5e1] focus:border-[#0b2545] focus:bg-white text-sm text-[#0b2545] font-medium focus:outline-none"></select>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label for="startDate" class="block text-xs font-bold text-[#0b2545] mb-1.5">開始日期</label>
+            <div class="relative flex items-center">
+              <input id="startDate" type="text" required placeholder="例如：1895-05-25 或 1895年5月" class="w-full pl-3 pr-9 py-2 rounded-lg bg-[#f8fafc] border border-[#cbd5e1] focus:border-[#0b2545] focus:bg-white text-sm font-mono text-[#0b2545] focus:outline-none" />
+              <button type="button" id="startDatePickerBtn" title="使用月曆選擇日期" class="absolute right-2 p-1 rounded text-[#64748b] hover:text-[#0b2545] hover:bg-[#e8eef5] transition">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
+              </button>
+              <input id="startDateNative" type="date" class="sr-only" tabindex="-1" aria-hidden="true" />
+            </div>
+            <p class="text-[10px] text-[#64748b] mt-1">支援中文輸入法、全形數字與 1895/5/25、18950525、1895 等格式</p>
+          </div>
+          <div>
+            <label for="startTime" class="block text-xs font-bold text-[#0b2545] mb-1.5">開始時間（選填）</label>
+            <input id="startTime" type="time" class="w-full px-3 py-2 rounded-lg bg-[#f8fafc] border border-[#cbd5e1] focus:border-[#0b2545] focus:bg-white text-sm font-mono text-[#0b2545] focus:outline-none" />
+          </div>
+        </div>
+
+        <!-- 快速日期微調按鈕 -->
+        <div class="flex flex-wrap items-center gap-1.5">
+          <span class="text-[11px] font-semibold text-[#64748b] mr-1">快速微調：</span>
+          <button type="button" data-nudge="-1y" class="nudge-btn px-2 py-1 rounded border border-[#cbd5e1] bg-[#f8fafc] hover:border-[#0b2545] text-[11px] font-mono text-[#0b2545] transition">-1年</button>
+          <button type="button" data-nudge="-1m" class="nudge-btn px-2 py-1 rounded border border-[#cbd5e1] bg-[#f8fafc] hover:border-[#0b2545] text-[11px] font-mono text-[#0b2545] transition">-1月</button>
+          <button type="button" data-nudge="-1d" class="nudge-btn px-2 py-1 rounded border border-[#cbd5e1] bg-[#f8fafc] hover:border-[#0b2545] text-[11px] font-mono text-[#0b2545] transition">-1天</button>
+          <button type="button" data-nudge="today" class="nudge-btn px-2 py-1 rounded border border-[#0b2545] bg-[#e8eef5] text-[11px] font-bold text-[#0b2545] transition">今天</button>
+          <button type="button" data-nudge="+1d" class="nudge-btn px-2 py-1 rounded border border-[#cbd5e1] bg-[#f8fafc] hover:border-[#0b2545] text-[11px] font-mono text-[#0b2545] transition">+1天</button>
+          <button type="button" data-nudge="+1m" class="nudge-btn px-2 py-1 rounded border border-[#cbd5e1] bg-[#f8fafc] hover:border-[#0b2545] text-[11px] font-mono text-[#0b2545] transition">+1月</button>
+          <button type="button" data-nudge="+1y" class="nudge-btn px-2 py-1 rounded border border-[#cbd5e1] bg-[#f8fafc] hover:border-[#0b2545] text-[11px] font-mono text-[#0b2545] transition">+1年</button>
+        </div>
+
+        <!-- 結束日期切換 -->
+        <div class="space-y-2.5">
+          <label class="inline-flex items-center gap-2 text-xs font-semibold text-[#0b2545] cursor-pointer">
+            <input id="hasEndDateToggle" type="checkbox" class="rounded border-[#cbd5e1] text-[#0b2545] focus:ring-[#0b2545]" />
+            設定結束日期 / 跨時段區間
+          </label>
+          <div id="endDateContainer" class="hidden grid grid-cols-1 sm:grid-cols-2 gap-3 p-3 rounded-lg bg-[#f4f6f9] border border-[#d1d9e6]">
+            <div>
+              <label for="endDate" class="block text-xs font-bold text-[#0b2545] mb-1">結束日期</label>
+              <div class="relative flex items-center">
+                <input id="endDate" type="text" placeholder="例如：1895-11-18" class="w-full pl-3 pr-9 py-1.5 rounded-lg bg-white border border-[#cbd5e1] focus:border-[#0b2545] text-sm font-mono text-[#0b2545] focus:outline-none" />
+                <button type="button" id="endDatePickerBtn" title="使用月曆選擇日期" class="absolute right-1.5 p-1 rounded text-[#64748b] hover:text-[#0b2545] hover:bg-[#e8eef5] transition">
+                  <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
+                </button>
+                <input id="endDateNative" type="date" class="sr-only" tabindex="-1" aria-hidden="true" />
+              </div>
+            </div>
+            <div>
+              <label for="endTime" class="block text-xs font-bold text-[#0b2545] mb-1">結束時間（選填）</label>
+              <input id="endTime" type="time" class="w-full px-3 py-1.5 rounded-lg bg-white border border-[#cbd5e1] focus:border-[#0b2545] text-sm font-mono text-[#0b2545] focus:outline-none" />
+            </div>
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-xs font-bold text-[#0b2545] mb-1.5">分類標籤</label>
+          <div id="modalCategoryOptions" class="flex flex-wrap gap-2"></div>
+          <input type="hidden" id="eventCategory" value="politics" />
+        </div>
+
+        <div>
+          <label for="eventDescription" class="block text-xs font-bold text-[#0b2545] mb-1.5">備註說明</label>
+          <textarea id="eventDescription" rows="3" placeholder="記錄事件重點、背景脈絡或相關說明..." class="w-full px-3.5 py-2 rounded-lg bg-[#f8fafc] border border-[#cbd5e1] focus:border-[#0b2545] focus:bg-white text-sm text-[#1e293b] placeholder-[#94a3b8] focus:outline-none resize-none"></textarea>
+        </div>
+
+        <div class="pt-3 flex items-center justify-between border-t border-[#e2e8f0]">
+          <button type="button" id="deleteInModalBtn" class="hidden px-3 py-1.5 rounded-lg text-xs font-semibold text-[#8c2f39] hover:bg-[#8c2f39]/10 transition">
+            刪除此事件
+          </button>
+          <div class="flex items-center gap-2 ml-auto">
+            <button type="button" id="cancelModalBtn" class="px-4 py-2 rounded-lg border border-[#cbd5e1] hover:bg-[#f4f6f9] text-xs font-semibold text-[#1e293b] transition">取消</button>
+            <button type="submit" class="px-5 py-2 rounded-lg bg-[#0b2545] hover:bg-[#132c4c] text-white text-xs font-bold transition shadow-sm">儲存事件</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- 檢視事件詳情側邊面板 -->
+  <div id="detailModal" class="fixed inset-0 z-50 hidden items-center justify-end bg-[#0b2545]/35 backdrop-blur-[1px]">
+    <div class="w-full max-w-md h-full bg-white border-l border-[#d1d9e6] shadow-2xl flex flex-col justify-between p-6 fade-in overflow-y-auto">
+      <div class="space-y-5">
+        <div class="flex items-start justify-between gap-3">
+          <span id="detailCategoryBadge" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold"></span>
+          <button id="closeDetailBtn" class="p-1.5 rounded-lg hover:bg-[#f4f6f9] text-[#64748b] hover:text-[#0b2545] transition">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+          </button>
+        </div>
+
+        <div>
+          <h3 id="detailTitle" class="text-xl font-bold text-[#0b2545] leading-snug"></h3>
+          <div class="mt-3 p-3.5 rounded-lg bg-[#f4f6f9] border border-[#d1d9e6] space-y-2 text-xs font-mono">
+            <div class="flex items-center justify-between">
+              <span class="text-[#64748b] font-sans font-medium">開始時間</span>
+              <span id="detailStart" class="text-[#0b2545] font-semibold"></span>
+            </div>
+            <div id="detailEndRow" class="flex items-center justify-between border-t border-[#d1d9e6] pt-2">
+              <span class="text-[#64748b] font-sans font-medium">結束時間</span>
+              <span id="detailEnd" class="text-[#0b2545] font-semibold"></span>
+            </div>
+          </div>
+        </div>
+
+        <div>
+          <h4 class="text-xs font-bold text-[#0b2545] uppercase tracking-wider mb-2">備註說明</h4>
+          <div id="detailDescription" class="p-4 rounded-lg bg-[#f8fafc] border border-[#e2e8f0] text-sm text-[#334155] leading-relaxed whitespace-pre-wrap min-h-[120px]"></div>
+        </div>
+      </div>
+
+      <div class="pt-4 mt-6 border-t border-[#e2e8f0] flex items-center justify-between gap-2">
+        <button id="detailDeleteBtn" class="px-3.5 py-2 rounded-lg border border-[#8c2f39]/30 text-[#8c2f39] hover:bg-[#8c2f39]/10 text-xs font-semibold transition">刪除</button>
+        <div class="flex items-center gap-2">
+          <button id="detailFocusBtn" class="px-3.5 py-2 rounded-lg border border-[#cbd5e1] hover:bg-[#f4f6f9] text-[#0b2545] text-xs font-semibold transition">定位軸線</button>
+          <button id="detailEditBtn" class="px-4 py-2 rounded-lg bg-[#0b2545] hover:bg-[#132c4c] text-white text-xs font-bold transition">編輯事件</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 刪除確認視窗 -->
+  <div id="confirmModal" class="fixed inset-0 z-[60] hidden items-center justify-center p-4 bg-[#0b2545]/50 backdrop-blur-[2px]">
+    <div class="w-full max-w-sm bg-white border border-[#d1d9e6] rounded-xl p-6 shadow-2xl fade-in space-y-4">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-full bg-[#8c2f39]/10 text-[#8c2f39] flex items-center justify-center shrink-0">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg>
+        </div>
+        <div>
+          <h4 id="confirmTitle" class="font-bold text-[#0b2545] text-sm">確定要刪除此事件嗎？</h4>
+          <p id="confirmDesc" class="text-xs text-[#64748b] mt-0.5">刪除後將無法復原。</p>
+        </div>
+      </div>
+      <div class="flex items-center justify-end gap-2 pt-2">
+        <button id="cancelConfirmBtn" class="px-4 py-1.5 rounded-lg border border-[#cbd5e1] hover:bg-[#f4f6f9] text-xs font-medium text-[#1e293b] transition">取消</button>
+        <button id="confirmDeleteBtn" class="px-4 py-1.5 rounded-lg bg-[#8c2f39] hover:bg-[#74262f] text-white font-bold text-xs transition">確定刪除</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast 通知 -->
+  <div id="toast" class="fixed bottom-5 right-5 z-[70] hidden px-4 py-2.5 rounded-lg bg-[#0b2545] text-white text-xs font-medium shadow-xl flex items-center gap-2 fade-in">
+    <span class="w-2 h-2 rounded-full bg-[#e2e8f0]"></span>
+    <span id="toastMsg"></span>
+  </div>
+
+  <!-- 新增國家版面彈窗 -->
+  <div id="countryModal" class="fixed inset-0 z-[60] hidden items-center justify-center p-4 bg-[#0b2545]/50 backdrop-blur-[2px]">
+    <div class="w-full max-w-sm bg-white border border-[#d1d9e6] rounded-xl shadow-2xl overflow-hidden fade-in">
+      <div class="px-5 py-3 bg-[#0b2545] text-white flex items-center justify-between">
+        <h3 class="text-sm font-bold tracking-wide">新增國家版面</h3>
+        <button id="closeCountryModalBtn" type="button" class="p-1 rounded-lg hover:bg-white/15 text-[#cbd5e1] hover:text-white transition">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <form id="countryForm" class="p-5 space-y-4">
+        <div>
+          <label for="newCountryName" class="block text-xs font-bold text-[#0b2545] mb-1.5">國家 / 地區名稱</label>
+          <input id="newCountryName" type="text" required placeholder="例如：日本、德國、美國、英國..." class="w-full px-3.5 py-2 rounded-lg bg-[#f8fafc] border border-[#cbd5e1] focus:border-[#0b2545] focus:bg-white text-sm text-[#1e293b] focus:outline-none" />
+        </div>
+        <div class="flex items-center justify-end gap-2 pt-1">
+          <button id="cancelCountryBtn" type="button" class="px-4 py-1.5 rounded-lg border border-[#cbd5e1] hover:bg-[#f4f6f9] text-xs font-semibold text-[#1e293b] transition">取消</button>
+          <button type="submit" class="px-4 py-1.5 rounded-lg bg-[#0b2545] hover:bg-[#132c4c] text-white text-xs font-bold transition">建立版面</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script>
+    // ==============================================
+    // 1. 常數、分類色票與日期工具 (歷史編輯式深海軍藍主題)
+    // ==============================================
+    const STORAGE_KEY = 'chronos_visual_timeline_v4_blank';
+    const SETTINGS_KEY = 'chronos_visual_timeline_settings_v1';
+    const TODAY = new Date();
+
+    const CATEGORIES = {
+      politics: { label: '政治與法制', color: '#0b2545', bgSoft: '#e8eef5', border: '#9fb3c8' },
+      diplomacy: { label: '外交與國防 (對外關係與軍事)', color: '#8c2f39', bgSoft: '#fbe9eb', border: '#e2a3aa' },
+      economy: { label: '經濟與產業', color: '#b07d2b', bgSoft: '#fef6e7', border: '#e6c88a' },
+      society: { label: '社會與族群', color: '#2b6cb0', bgSoft: '#ebf4ff', border: '#90cdf4' },
+      culture: { label: '文化、教育與宗教', color: '#5b4b8a', bgSoft: '#f2effa', border: '#c7bce3' },
+      environment: { label: '環境、醫療與生活', color: '#2f6f4e', bgSoft: '#eaf5ef', border: '#a3d1b8' }
+    };
+
+    const pad = (n) => String(n).padStart(2, '0');
+    const formatDateStr = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+
+    // 智慧解析日期（支援中文輸入法、全形數字與多種格式）
+    function parseFlexibleDate(raw) {
+      if (!raw) return null;
+      // 將全形數字與常見全形符號轉為半形
+      let s = String(raw)
+        .replace(/[０-９]/g, ch => String.fromCharCode(ch.charCodeAt(0) - 0xFEE0))
+        .replace(/[／．－—–、。]/g, '-')
+        .replace(/\s+/g, '')
+        .trim();
+
+      // 支援 1895年5月25日 或 1895年5月 或 1895年
+      s = s.replace(/年|月/g, '-').replace(/日|號/g, '').replace(/-+$/g, '');
+
+      let y, m = 1, d = 1;
+      if (/^\d{8}$/.test(s)) {
+        // 8 碼純數字：18950525
+        y = parseInt(s.slice(0, 4), 10);
+        m = parseInt(s.slice(4, 6), 10);
+        d = parseInt(s.slice(6, 8), 10);
+      } else if (/^\d{6}$/.test(s)) {
+        // 6 碼純數字：189505
+        y = parseInt(s.slice(0, 4), 10);
+        m = parseInt(s.slice(4, 6), 10);
+      } else {
+        const parts = s.split(/[-/.]+/).filter(Boolean);
+        if (parts.length === 0) return null;
+        y = parseInt(parts[0], 10);
+        if (parts.length >= 2) m = parseInt(parts[1], 10);
+        if (parts.length >= 3) d = parseInt(parts[2], 10);
+      }
+
+      if (isNaN(y) || y < 1 || y > 9999) return null;
+      if (isNaN(m) || m < 1 || m > 12) return null;
+      if (isNaN(d) || d < 1 || d > 31) return null;
+
+      const testDate = new Date(y, m - 1, d);
+      if (testDate.getFullYear() !== y || testDate.getMonth() !== m - 1 || testDate.getDate() !== d) {
+        return null;
+      }
+      return `${String(y).padStart(4, '0')}-${pad(m)}-${pad(d)}`;
+    }
+
+    // ==============================================
+    // 3. 應用程式狀態 (State)
+    // ==============================================
+    const state = {
+      events: [],
+      countries: ['台灣'],
+      selectedCountry: 'all',
+      scale: 'year',
+      cursorDate: new Date(TODAY.getFullYear(), TODAY.getMonth(), TODAY.getDate()),
+      anchorYear: TODAY.getFullYear() - 4,
+      customYears: 15,
+      zoom: 1.0,
+      searchQuery: '',
+      selectedCategory: 'all',
+      highlightedId: null,
+      activeDetailId: null,
+      pendingDeleteId: null,
+      pendingClearAll: false,
+      drawerOpen: true
+    };
+
+    const BASE_WIDTH_PER_SCALE = {
+      year: 1400,
+      month: 1850,
+      day: 1920,
+      '5y': 1600,
+      '10y': 2000,
+      custom: 2200
+    };
+    const AXIS_PADDING_X = 128;
+
+    function getMultiYearSpan() {
+      if (state.scale === '5y') return 5;
+      if (state.scale === '10y') return 10;
+      if (state.scale === 'custom') return Math.max(1, parseInt(state.customYears, 10) || 1);
+      return 1;
+    }
+
+    function isMultiYearScale() {
+      return state.scale === '5y' || state.scale === '10y' || state.scale === 'custom';
+    }
+
+    // ==============================================
+    // 4. 資料讀寫 (localStorage)
+    // ==============================================
+    function loadSettings() {
+      try {
+        const raw = localStorage.getItem(SETTINGS_KEY);
+        if (!raw) return;
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === 'object') {
+          if (['day', 'month', 'year', '5y', '10y', 'custom'].includes(parsed.scale)) {
+            state.scale = parsed.scale;
+          }
+          if (Number.isInteger(parsed.anchorYear) && parsed.anchorYear >= 1) {
+            state.anchorYear = parsed.anchorYear;
+          }
+          if (Number.isInteger(parsed.customYears) && parsed.customYears >= 1) {
+            state.customYears = Math.min(500, parsed.customYears);
+          }
+          if (Array.isArray(parsed.countries) && parsed.countries.length > 0) {
+            state.countries = parsed.countries.filter(c => typeof c === 'string' && c.trim() !== '');
+          }
+          if (typeof parsed.selectedCountry === 'string' && (parsed.selectedCountry === 'all' || state.countries.includes(parsed.selectedCountry))) {
+            state.selectedCountry = parsed.selectedCountry;
+          }
+        }
+      } catch (e) {
+        console.error('讀取視圖設定失敗', e);
+      }
+    }
+
+    function saveSettings() {
+      try {
+        localStorage.setItem(SETTINGS_KEY, JSON.stringify({
+          scale: state.scale,
+          anchorYear: state.anchorYear,
+          customYears: state.customYears,
+          countries: state.countries,
+          selectedCountry: state.selectedCountry
+        }));
+      } catch (e) {
+        console.error('儲存視圖設定失敗', e);
+      }
+    }
+
+    function loadEvents() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed)) {
+            state.events = parsed;
+            return;
+          }
+        }
+      } catch (e) {
+        console.error('讀取失敗', e);
+      }
+      state.events = [];
+      saveEvents();
+    }
+
+    function saveEvents() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state.events));
+      } catch (e) {
+        console.error('儲存失敗', e);
+      }
+    }
+
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      document.getElementById('toastMsg').textContent = msg;
+      el.classList.remove('hidden');
+      clearTimeout(el._t);
+      el._t = setTimeout(() => el.classList.add('hidden'), 2600);
+    }
+
+    function escapeHtml(str) {
+      if (!str) return '';
+      return str.replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
+    }
+
+    function parseEventDateTime(dateStr, timeStr, isEnd = false) {
+      if (!dateStr) return null;
+      const t = timeStr ? timeStr : (isEnd ? '23:59' : '00:00');
+      const [y, m, d] = dateStr.split('-').map(Number);
+      const [hh, mm] = t.split(':').map(Number);
+      return new Date(y, m - 1, d, hh || 0, mm || 0, 0).getTime();
+    }
+
+    function getViewportRangeMs() {
+      const y = state.cursorDate.getFullYear();
+      const m = state.cursorDate.getMonth();
+      const d = state.cursorDate.getDate();
+
+      if (isMultiYearScale()) {
+        const span = getMultiYearSpan();
+        return {
+          startMs: new Date(state.anchorYear, 0, 1, 0, 0, 0).getTime(),
+          endMs: new Date(state.anchorYear + span, 0, 1, 0, 0, 0).getTime()
+        };
+      } else if (state.scale === 'year') {
+        return {
+          startMs: new Date(y, 0, 1, 0, 0, 0).getTime(),
+          endMs: new Date(y + 1, 0, 1, 0, 0, 0).getTime()
+        };
+      } else if (state.scale === 'month') {
+        return {
+          startMs: new Date(y, m, 1, 0, 0, 0).getTime(),
+          endMs: new Date(y, m + 1, 1, 0, 0, 0).getTime()
+        };
+      } else {
+        return {
+          startMs: new Date(y, m, d, 0, 0, 0).getTime(),
+          endMs: new Date(y, m, d + 1, 0, 0, 0).getTime()
+        };
+      }
+    }
+
+    function getFilteredEvents() {
+      const q = state.searchQuery.trim().toLowerCase();
+      return state.events.filter(ev => {
+        const evCountry = ev.country || state.countries[0] || '台灣';
+        const matchCountry = state.selectedCountry === 'all' || evCountry === state.selectedCountry;
+        const matchCat = state.selectedCategory === 'all' || ev.category === state.selectedCategory;
+        const matchQ = !q ||
+          (ev.title && ev.title.toLowerCase().includes(q)) ||
+          (ev.description && ev.description.toLowerCase().includes(q)) ||
+          (evCountry && evCountry.toLowerCase().includes(q));
+        return matchCountry && matchCat && matchQ;
+      });
+    }
+
+    // ==============================================
+    // 5. 核心渲染：橫向視覺化時間軸
+    // ==============================================
+    function renderAll() {
+      updateToolbarUI();
+      renderCountryTabs();
+      renderCategoryFilters();
+
+      const viewport = document.getElementById('timelineViewport');
+      const canvas = document.getElementById('timelineCanvas');
+      const ticksLayer = document.getElementById('ticksLayer');
+      const barsLayer = document.getElementById('durationBarsLayer');
+      const todayLayer = document.getElementById('todayMarkerLayer');
+      const eventsLayer = document.getElementById('eventsLayer');
+
+      const innerWidth = Math.max(
+        viewport.clientWidth - AXIS_PADDING_X * 2,
+        Math.round(BASE_WIDTH_PER_SCALE[state.scale] * state.zoom)
+      );
+      const totalWidth = innerWidth + AXIS_PADDING_X * 2;
+      canvas.style.width = `${totalWidth}px`;
+
+      const { startMs, endMs } = getViewportRangeMs();
+      const spanMs = endMs - startMs;
+      const msToX = (ms) => AXIS_PADDING_X + ((ms - startMs) / spanMs) * innerWidth;
+
+      renderTicks(ticksLayer, startMs, endMs, msToX);
+
+      // 今日指針線
+      const nowMs = TODAY.getTime();
+      if (nowMs >= startMs && nowMs <= endMs) {
+        const tx = msToX(nowMs);
+        todayLayer.innerHTML = `
+          <div class="today-indicator-line absolute top-0 bottom-0 w-[1.5px] bg-[#8c2f39]/75" style="left:${tx}px">
+            <div class="absolute top-3 left-1/2 -translate-x-1/2 px-2 py-0.5 rounded bg-[#8c2f39] text-white font-mono text-[10px] font-bold tracking-wider whitespace-nowrap shadow-sm">
+              TODAY ${pad(TODAY.getMonth() + 1)}/${pad(TODAY.getDate())}
+            </div>
+            <div class="absolute top-1/2 -translate-y-1/2 left-1/2 -translate-x-1/2 w-2.5 h-2.5 rounded-full bg-[#8c2f39] ring-4 ring-[#8c2f39]/20"></div>
+          </div>
+        `;
+      } else {
+        todayLayer.innerHTML = '';
+      }
+
+      const filtered = getFilteredEvents();
+      const visibleEvents = filtered.filter(ev => {
+        const sMs = parseEventDateTime(ev.startDate, ev.startTime, false);
+        const eMs = ev.endDate ? parseEventDateTime(ev.endDate, ev.endTime, true) : sMs;
+        return eMs >= startMs && sMs <= endMs;
+      }).sort((a, b) => {
+        return parseEventDateTime(a.startDate, a.startTime) - parseEventDateTime(b.startDate, b.startTime);
+      });
+
+      // Duration Bars
+      let barsHtml = '';
+      visibleEvents.forEach(ev => {
+        if (!ev.endDate && !ev.endTime) return;
+        const sMs = parseEventDateTime(ev.startDate, ev.startTime, false);
+        const eMs = parseEventDateTime(ev.endDate || ev.startDate, ev.endTime, true);
+        if (eMs <= sMs) return;
+
+        const clampedStart = Math.max(sMs, startMs);
+        const clampedEnd = Math.min(eMs, endMs);
+        const x1 = msToX(clampedStart);
+        const x2 = msToX(clampedEnd);
+        const w = Math.max(6, x2 - x1);
+        const cat = CATEGORIES[ev.category] || CATEGORIES.other;
+
+        barsHtml += `
+          <div class="absolute top-1/2 -translate-y-1/2 h-2.5 rounded-full"
+               style="left:${x1}px; width:${w}px; background:${cat.color}; opacity:0.25;">
+          </div>
+        `;
+      });
+      barsLayer.innerHTML = barsHtml;
+
+      // 智慧防重疊上下交錯排版
+      const cardWidth = state.scale === 'day' ? 210 : 204;
+      const laneLastRight = {
+        'up-0': -9999, 'down-0': -9999,
+        'up-1': -9999, 'down-1': -9999,
+        'up-2': -9999, 'down-2': -9999,
+      };
+      const stemHeights = { 0: 54, 1: 128, 2: 202 };
+
+      let nodesHtml = '';
+      visibleEvents.forEach((ev, idx) => {
+        const sMs = parseEventDateTime(ev.startDate, ev.startTime, false);
+        const rawX = msToX(Math.max(sMs, startMs));
+        const cat = CATEGORIES[ev.category] || CATEGORIES.other;
+
+        const preferUp = idx % 2 === 0;
+        const candidateLanes = preferUp
+          ? ['up-0', 'down-0', 'up-1', 'down-1', 'up-2', 'down-2']
+          : ['down-0', 'up-0', 'down-1', 'up-1', 'down-2', 'up-2'];
+
+        let chosenLane = candidateLanes[0];
+        for (const lane of candidateLanes) {
+          if (rawX - laneLastRight[lane] > cardWidth * 0.58 + 14) {
+            chosenLane = lane;
+            break;
+          }
+        }
+        laneLastRight[chosenLane] = rawX + cardWidth * 0.5;
+
+        const [dir, levelStr] = chosenLane.split('-');
+        const level = parseInt(levelStr, 10);
+        const isUp = dir === 'up';
+        const stemH = stemHeights[level];
+
+        const timeLabel = formatShortTimeLabel(ev);
+        const isHighlighted = state.highlightedId === ev.id;
+
+        nodesHtml += `
+          <div class="timeline-node absolute top-1/2 cursor-pointer ${isHighlighted ? 'is-highlighted' : ''}"
+               data-id="${ev.id}"
+               style="left:${rawX}px; --node-color:${cat.color}; z-index:${20 + (3 - level)};">
+
+            <!-- 主軸上的分類圓點 (固定不縮放，防止抖動) -->
+            <div class="node-dot absolute top-0 left-0 -translate-x-1/2 -translate-y-1/2 w-3 h-3 rounded-full border-2 border-white shadow-sm"
+                 style="background-color:${cat.color};"></div>
+
+            <!-- 垂直連接引線 -->
+            <div class="node-stem absolute left-0 -translate-x-1/2 w-[1.5px] opacity-60"
+                 style="background-color:${cat.color}; ${isUp ? `bottom:0; height:${stemH}px;` : `top:0; height:${stemH}px;`}"></div>
+
+            <!-- 事件卡片 (位置完全固定不平移，消除 hover 邊緣抖動) -->
+            <div class="node-card absolute left-0 -translate-x-1/2 rounded-lg bg-white border border-[#d1d9e6] border-t-[3px] px-3 py-2 shadow-sm"
+                 style="width:${cardWidth}px; border-top-color:${cat.color}; ${isUp ? `bottom:${stemH}px;` : `top:${stemH}px;`}">
+              <div class="flex items-center justify-between gap-1.5 mb-0.5">
+                <span class="text-[11px] font-mono font-semibold" style="color:${cat.color};">${timeLabel}</span>
+                <span class="w-1.5 h-1.5 rounded-full shrink-0" style="background-color:${cat.color};"></span>
+              </div>
+              <div class="text-xs font-bold text-[#0b2545] break-words leading-snug">${escapeHtml(ev.title)}</div>
+              ${ev.endDate && ev.endDate !== ev.startDate ? `<div class="text-[10px] text-[#64748b] font-mono mt-0.5 truncate">→ ${ev.endDate}</div>` : ''}
+            </div>
+          </div>
+        `;
+      });
+
+      eventsLayer.innerHTML = nodesHtml;
+      bindNodeInteractions(eventsLayer);
+      renderEventListDrawer(visibleEvents, filtered.length);
+    }
+
+    function formatShortTimeLabel(ev) {
+      if (isMultiYearScale()) {
+        const [y, m, d] = ev.startDate.split('-');
+        return `${y}/${parseInt(m, 10)}/${parseInt(d, 10)}`;
+      } else if (state.scale === 'year') {
+        const [, m, d] = ev.startDate.split('-');
+        return `${parseInt(m, 10)}/${parseInt(d, 10)}`;
+      } else if (state.scale === 'month') {
+        const [, , d] = ev.startDate.split('-');
+        return ev.startTime ? `${parseInt(d, 10)}日 ${ev.startTime}` : `${parseInt(d, 10)}日`;
+      } else {
+        return ev.startTime ? ev.startTime : '全天';
+      }
+    }
+
+    function renderTicks(layer, startMs, endMs, msToX) {
+      const y = state.cursorDate.getFullYear();
+      const m = state.cursorDate.getMonth();
+      const d = state.cursorDate.getDate();
+      let html = '';
+
+      if (isMultiYearScale()) {
+        const span = getMultiYearSpan();
+        const startY = state.anchorYear;
+        const labelStep = span > 60 ? 10 : (span > 30 ? 5 : (span > 16 ? 2 : 1));
+        for (let i = 0; i <= span; i++) {
+          const currY = startY + i;
+          const x = msToX(new Date(currY, 0, 1).getTime());
+          const showLabel = (i % labelStep === 0) || i === span;
+          html += `
+            <div class="absolute top-0 bottom-0" style="left:${x}px;">
+              <div class="absolute top-0 bottom-0 w-px ${showLabel ? 'bg-[#d1d9e6]' : 'bg-[#d1d9e6]/45'}"></div>
+              <div class="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-[1.5px] ${showLabel ? 'h-4 bg-[#0b2545]' : 'h-2.5 bg-[#64748b]'}"></div>
+              ${showLabel ? `<div class="absolute top-[50%] translate-y-3 -translate-x-1/2 text-[11px] font-mono text-[#0b2545] font-bold whitespace-nowrap">${currY}</div>` : ''}
+            </div>
+          `;
+          if (i < span && span <= 15) {
+            const qCount = span <= 5 ? 4 : 2;
+            for (let q = 1; q < qCount; q++) {
+              const monthIdx = q * (12 / qCount);
+              const qx = msToX(new Date(currY, monthIdx, 1).getTime());
+              html += `
+                <div class="absolute top-0 bottom-0" style="left:${qx}px;">
+                  <div class="absolute top-0 bottom-0 w-px bg-[#d1d9e6]/30"></div>
+                  <div class="absolute top-1/2 -translate-y-1/2 w-px h-2 bg-[#94a3b8]"></div>
+                </div>
+              `;
+            }
+          }
+        }
+      } else if (state.scale === 'year') {
+        const months = ['1月','2月','3月','4月','5月','6月','7月','8月','9月','10月','11月','12月'];
+        for (let i = 0; i < 12; i++) {
+          const tickMs = new Date(y, i, 1).getTime();
+          const x = msToX(tickMs);
+          html += `
+            <div class="absolute top-0 bottom-0" style="left:${x}px;">
+              <div class="absolute top-0 bottom-0 w-px bg-[#d1d9e6]/70"></div>
+              <div class="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-[1.5px] h-4 bg-[#0b2545]"></div>
+              <div class="absolute top-[50%] translate-y-3 -translate-x-1/2 text-[11px] font-mono text-[#0b2545] font-semibold whitespace-nowrap">${months[i]}</div>
+            </div>
+          `;
+          const midMs = new Date(y, i, 15).getTime();
+          const mx = msToX(midMs);
+          html += `<div class="absolute top-1/2 -translate-y-1/2 w-px h-2 bg-[#94a3b8]" style="left:${mx}px;"></div>`;
+        }
+        const endX = msToX(endMs);
+        html += `<div class="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-[1.5px] h-4 bg-[#0b2545]" style="left:${endX}px;"></div>`;
+      } else if (state.scale === 'month') {
+        const daysInMonth = new Date(y, m + 1, 0).getDate();
+        const weekdays = ['日','一','二','三','四','五','六'];
+        for (let day = 1; day <= daysInMonth; day++) {
+          const dt = new Date(y, m, day);
+          const x = msToX(dt.getTime());
+          const isWeekend = dt.getDay() === 0 || dt.getDay() === 6;
+          html += `
+            <div class="absolute top-0 bottom-0" style="left:${x}px;">
+              <div class="absolute top-0 bottom-0 w-px ${isWeekend ? 'bg-[#8c2f39]/15' : 'bg-[#d1d9e6]/60'}"></div>
+              <div class="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-[1px] h-3.5 ${isWeekend ? 'bg-[#8c2f39]/70' : 'bg-[#0b2545]/70'}"></div>
+              <div class="absolute top-[50%] translate-y-3 -translate-x-1/2 flex flex-col items-center leading-tight">
+                <span class="text-[11px] font-mono font-semibold ${isWeekend ? 'text-[#8c2f39]' : 'text-[#0b2545]'}">${day}</span>
+                <span class="text-[9px] text-[#64748b]">${weekdays[dt.getDay()]}</span>
+              </div>
+            </div>
+          `;
+        }
+      } else {
+        for (let h = 0; h <= 24; h++) {
+          const tickMs = new Date(y, m, d, h, 0, 0).getTime();
+          const x = msToX(tickMs);
+          html += `
+            <div class="absolute top-0 bottom-0" style="left:${x}px;">
+              <div class="absolute top-0 bottom-0 w-px ${h % 2 === 0 ? 'bg-[#d1d9e6]/70' : 'bg-[#d1d9e6]/35'}"></div>
+              <div class="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-[1px] ${h % 2 === 0 ? 'h-4 bg-[#0b2545]' : 'h-2.5 bg-[#64748b]'}"></div>
+              <div class="absolute top-[50%] translate-y-3 -translate-x-1/2 text-[11px] font-mono text-[#0b2545] font-medium whitespace-nowrap">${pad(h)}:00</div>
+            </div>
+          `;
+        }
+      }
+      layer.innerHTML = html;
+    }
+
+    function updateToolbarUI() {
+      const y = state.cursorDate.getFullYear();
+      const m = state.cursorDate.getMonth() + 1;
+      const d = state.cursorDate.getDate();
+
+      const labelEl = document.getElementById('currentPeriodLabel');
+      if (labelEl) {
+        if (isMultiYearScale()) {
+          const span = getMultiYearSpan();
+          labelEl.textContent = `${state.anchorYear} – ${state.anchorYear + span - 1}（共 ${span} 年）`;
+        } else if (state.scale === 'year') {
+          labelEl.textContent = `${y} 年`;
+        } else if (state.scale === 'month') {
+          labelEl.textContent = `${y} 年 ${m} 月`;
+        } else {
+          labelEl.textContent = `${y}/${pad(m)}/${pad(d)}`;
+        }
+      }
+
+      document.querySelectorAll('.scale-btn').forEach(btn => {
+        const active = btn.dataset.scale === state.scale;
+        btn.className = `scale-btn px-2.5 sm:px-3 py-1 rounded-md text-xs sm:text-sm font-medium transition ${
+          active
+            ? 'bg-white text-[#0b2545] font-bold shadow-sm'
+            : 'text-[#cbd5e1] hover:text-white hover:bg-white/10'
+        }`;
+      });
+
+      const customBar = document.getElementById('customRangeBar');
+      if (customBar) {
+        if (state.scale === 'custom') {
+          customBar.classList.remove('hidden');
+          customBar.classList.add('flex');
+          document.getElementById('customStartYearInput').value = state.anchorYear;
+          document.getElementById('customYearsInput').value = state.customYears;
+        } else {
+          customBar.classList.add('hidden');
+          customBar.classList.remove('flex');
+        }
+      }
+
+      const zoomSlider = document.getElementById('zoomSlider');
+      const zoomLabel = document.getElementById('zoomPercentLabel');
+      if (zoomSlider) zoomSlider.value = state.zoom;
+      if (zoomLabel) zoomLabel.textContent = `${Math.round(state.zoom * 100)}%`;
+    }
+
+    function renderCountryTabs() {
+      const bar = document.getElementById('countryTabsBar');
+      if (!bar) return;
+
+      const allActive = state.selectedCountry === 'all';
+      let html = `
+        <button data-country="all" class="country-tab-btn px-3 py-1 rounded-md text-xs font-semibold transition whitespace-nowrap ${
+          allActive
+            ? 'bg-white text-[#0b2545] shadow-sm'
+            : 'text-[#cbd5e1] hover:text-white hover:bg-white/10'
+        }">全部國家</button>
+      `;
+
+      state.countries.forEach(c => {
+        const active = state.selectedCountry === c;
+        const count = state.events.filter(ev => (ev.country || state.countries[0] || '台灣') === c).length;
+        html += `
+          <div class="inline-flex items-center rounded-md transition ${active ? 'bg-white text-[#0b2545] shadow-sm' : 'text-[#cbd5e1] hover:bg-white/10'}">
+            <button data-country="${escapeHtml(c)}" class="country-tab-btn px-3 py-1 text-xs font-semibold whitespace-nowrap flex items-center gap-1.5">
+              <span>${escapeHtml(c)}</span>
+              <span class="text-[10px] font-mono px-1 rounded ${active ? 'bg-[#0b2545]/10 text-[#0b2545]' : 'bg-white/10 text-[#cbd5e1]'}">${count}</span>
+            </button>
+            ${state.countries.length > 1 ? `
+              <button data-remove-country="${escapeHtml(c)}" title="移除此國家版面" class="remove-country-btn pr-1.5 pl-0.5 py-1 text-[11px] opacity-60 hover:opacity-100 hover:text-[#8c2f39] transition">×</button>
+            ` : ''}
+          </div>
+        `;
+      });
+
+      bar.innerHTML = html;
+
+      bar.querySelectorAll('.country-tab-btn').forEach(btn => {
+        btn.onclick = () => {
+          state.selectedCountry = btn.dataset.country;
+          saveSettings();
+          renderAll();
+        };
+      });
+
+      bar.querySelectorAll('.remove-country-btn').forEach(btn => {
+        btn.onclick = (e) => {
+          e.stopPropagation();
+          const target = btn.dataset.removeCountry;
+          state.countries = state.countries.filter(c => c !== target);
+          if (state.selectedCountry === target) state.selectedCountry = 'all';
+          saveSettings();
+          renderAll();
+          showToast(`已移除「${target}」版面（相關事件仍保留於總覽）`);
+        };
+      });
+    }
+
+    function populateCountrySelect(selectedValue = '') {
+      const sel = document.getElementById('eventCountry');
+      if (!sel) return;
+      const defaultVal = selectedValue || (state.selectedCountry !== 'all' ? state.selectedCountry : (state.countries[0] || '台灣'));
+      sel.innerHTML = state.countries.map(c =>
+        `<option value="${escapeHtml(c)}" ${c === defaultVal ? 'selected' : ''}>${escapeHtml(c)}</option>`
+      ).join('');
+    }
+
+    function renderCategoryFilters() {
+      const bar = document.getElementById('categoryFilterBar');
+      let html = `
+        <button data-cat="all" class="cat-filter-btn px-2.5 py-1 rounded-md text-xs font-semibold border transition ${
+          state.selectedCategory === 'all'
+            ? 'bg-[#0b2545] border-[#0b2545] text-white'
+            : 'bg-white border-[#cbd5e1] text-[#475569] hover:border-[#0b2545] hover:text-[#0b2545]'
+        }">全部</button>
+      `;
+      Object.entries(CATEGORIES).forEach(([key, cat]) => {
+        const active = state.selectedCategory === key;
+        html += `
+          <button data-cat="${key}" class="cat-filter-btn px-2.5 py-1 rounded-md text-xs font-medium border flex items-center gap-1.5 transition"
+                  style="${active ? `background:${cat.bgSoft}; border-color:${cat.color}; color:${cat.color}; font-weight:600;` : 'background:#ffffff; border-color:#cbd5e1; color:#475569;'}">
+            <span class="w-2 h-2 rounded-full" style="background:${cat.color};"></span>
+            ${cat.label}
+          </button>
+        `;
+      });
+      bar.innerHTML = html;
+      bar.querySelectorAll('.cat-filter-btn').forEach(btn => {
+        btn.onclick = () => {
+          state.selectedCategory = btn.dataset.cat;
+          renderAll();
+        };
+      });
+    }
+
+    // 下方清單表格：完全比照歷史模式對比圖表 (深藍表頭 + 白/#f4f6f9 交錯列)
+    // 左側獨立區塊清單：支援快速定位與直接重新編輯事件內容
+    function renderEventListDrawer(visibleEvents, totalFilteredCount = visibleEvents.length) {
+      const badge = document.getElementById('listCountBadge');
+      const hiddenCount = Math.max(0, totalFilteredCount - visibleEvents.length);
+      badge.textContent = hiddenCount > 0
+        ? `${visibleEvents.length} / ${totalFilteredCount} 筆`
+        : `${visibleEvents.length} 筆`;
+      badge.title = hiddenCount > 0
+        ? `目前範圍內有 ${visibleEvents.length} 筆，另有 ${hiddenCount} 筆在其他年份範圍內`
+        : `共 ${visibleEvents.length} 筆事件`;
+      const sidebar = document.getElementById('eventListSidebar');
+      const drawer = document.getElementById('eventListDrawer');
+      if (!state.drawerOpen) {
+        drawer.classList.add('hidden');
+        sidebar.classList.remove('lg:w-[360px]', 'xl:w-[400px]');
+        sidebar.classList.add('lg:w-auto');
+        return;
+      }
+      drawer.classList.remove('hidden');
+      sidebar.classList.add('lg:w-[360px]', 'xl:w-[400px]');
+      sidebar.classList.remove('lg:w-auto');
+
+      if (visibleEvents.length === 0) {
+        drawer.innerHTML = `<div class="py-10 px-4 text-center text-xs text-[#64748b] bg-white rounded-lg border border-dashed border-[#cbd5e1]">目前時間範圍內沒有符合條件的事件${hiddenCount > 0 ? `（另有 ${hiddenCount} 筆位於其他年份）` : ''}，雙擊右側時間軸空白處即可快速新增。</div>`;
+        return;
+      }
+
+      const hiddenNotice = hiddenCount > 0
+        ? `<div class="px-3 py-2 rounded-lg bg-[#fef6e7] border border-[#e6c88a] text-[11px] text-[#8a5d19] flex items-center justify-between gap-2">
+            <span>另有 <strong>${hiddenCount}</strong> 筆事件在目前年份範圍（${state.anchorYear}–${state.anchorYear + getMultiYearSpan() - 1}）之外</span>
+          </div>`
+        : '';
+
+      drawer.innerHTML = hiddenNotice + visibleEvents.map((ev) => {
+        const cat = CATEGORIES[ev.category] || CATEGORIES.other;
+        const active = state.highlightedId === ev.id;
+        const endDisplay = (ev.endDate && ev.endDate !== ev.startDate) ? ` → ${ev.endDate}` : '';
+        const countryLabel = ev.country || state.countries[0] || '台灣';
+        return `
+          <div data-id="${ev.id}" class="list-event-row p-3 rounded-lg border ${active ? 'bg-[#e8eef5] border-[#0b2545] shadow-sm' : 'bg-white border-[#d1d9e6] hover:border-[#0b2545]/60'} cursor-pointer transition space-y-1.5">
+            <div class="flex items-center justify-between gap-2">
+              <div class="flex items-center gap-1.5 flex-wrap">
+                <span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-semibold" style="background:${cat.bgSoft}; color:${cat.color}; border:1px solid ${cat.border};">
+                  <span class="w-1.5 h-1.5 rounded-full" style="background:${cat.color};"></span>${cat.label}
+                </span>
+                ${state.selectedCountry === 'all' ? `<span class="px-1.5 py-0.5 rounded bg-[#f1f5f9] border border-[#cbd5e1] text-[10px] font-semibold text-[#334155]">${escapeHtml(countryLabel)}</span>` : ''}
+              </div>
+              <span class="text-[11px] font-mono font-semibold text-[#0b2545]">
+                ${ev.startDate}${ev.startTime ? ` ${ev.startTime}` : ''}
+              </span>
+            </div>
+            <div class="text-sm font-bold text-[#0b2545] leading-snug">${escapeHtml(ev.title)}</div>
+            ${endDisplay ? `<div class="text-[11px] font-mono text-[#64748b]">跨日結束：${ev.endDate}</div>` : ''}
+            <p class="text-xs text-[#475569] line-clamp-2 leading-relaxed">${escapeHtml(ev.description || '（無備註說明）')}</p>
+            <div class="pt-1 flex items-center justify-end gap-2 border-t border-[#f1f5f9]">
+              <button type="button" data-quick-edit="${ev.id}" class="quick-edit-btn px-2.5 py-1 rounded border border-[#cbd5e1] bg-[#f8fafc] hover:border-[#0b2545] hover:bg-[#0b2545] hover:text-white text-[11px] font-semibold text-[#0b2545] transition">
+                編輯
+              </button>
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      drawer.querySelectorAll('.list-event-row').forEach(row => {
+        row.onclick = (e) => {
+          if (e.target.closest('.quick-edit-btn')) return;
+          focusEventOnTimeline(row.dataset.id, true);
+        };
+      });
+
+      drawer.querySelectorAll('.quick-edit-btn').forEach(btn => {
+        btn.onclick = (e) => {
+          e.stopPropagation();
+          openEditModal(btn.dataset.quickEdit);
+        };
+      });
+    }
+
+    function focusEventOnTimeline(eventId, openDetail = false) {
+      const ev = state.events.find(e => e.id === eventId);
+      if (!ev) return;
+
+      state.highlightedId = eventId;
+      const node = document.querySelector(`.timeline-node[data-id="${eventId}"]`);
+      const viewport = document.getElementById('timelineViewport');
+
+      if (node) {
+        const targetLeft = node.offsetLeft - viewport.clientWidth / 2;
+        viewport.scrollTo({ left: Math.max(0, targetLeft), behavior: 'smooth' });
+        document.querySelectorAll('.timeline-node').forEach(n => n.classList.remove('is-highlighted'));
+        node.classList.add('is-highlighted');
+      }
+
+      if (openDetail) openDetailModal(eventId);
+    }
+
+    // ==============================================
+    // 6. 穩定不抖動的 Tooltip 與點擊詳情
+    // ==============================================
+    function bindNodeInteractions(layer) {
+      const tooltip = document.getElementById('hoverTooltip');
+      let hideTimer = null;
+
+      layer.querySelectorAll('.timeline-node').forEach(node => {
+        const ev = state.events.find(e => e.id === node.dataset.id);
+        if (!ev) return;
+        const cat = CATEGORIES[ev.category] || CATEGORIES.other;
+
+        node.addEventListener('mouseenter', () => {
+          clearTimeout(hideTimer);
+          document.getElementById('tooltipCategory').textContent = cat.label;
+          document.getElementById('tooltipCategory').style.cssText = `background:${cat.bgSoft}; color:${cat.color}; border:1px solid ${cat.border};`;
+          document.getElementById('tooltipRange').textContent = `${ev.startDate}${ev.startTime ? ' ' + ev.startTime : ''}${ev.endDate && ev.endDate !== ev.startDate ? ' → ' + ev.endDate : ''}`;
+          document.getElementById('tooltipTitle').textContent = ev.title;
+          document.getElementById('tooltipDesc').textContent = ev.description || '點擊查看或編輯此事件詳細內容';
+          tooltip.classList.remove('hidden');
+        });
+
+        node.addEventListener('mousemove', (e) => {
+          const x = Math.min(window.innerWidth - 304, e.clientX + 20);
+          const y = Math.min(window.innerHeight - 150, e.clientY + 20);
+          tooltip.style.left = `${x}px`;
+          tooltip.style.top = `${y}px`;
+        });
+
+        node.addEventListener('mouseleave', () => {
+          hideTimer = setTimeout(() => {
+            tooltip.classList.add('hidden');
+          }, 40);
+        });
+
+        node.addEventListener('click', (e) => {
+          e.stopPropagation();
+          tooltip.classList.add('hidden');
+          openDetailModal(ev.id);
+        });
+      });
+    }
+
+    // ==============================================
+    // 7. 拖曳平移、滾輪縮放、雙擊刻度新增
+    // ==============================================
+    function initCanvasGestures() {
+      const viewport = document.getElementById('timelineViewport');
+      let isDragging = false;
+      let startX = 0;
+      let startScrollLeft = 0;
+
+      viewport.addEventListener('mousedown', (e) => {
+        if (e.target.closest('.timeline-node')) return;
+        isDragging = true;
+        viewport.classList.add('is-dragging');
+        startX = e.pageX - viewport.offsetLeft;
+        startScrollLeft = viewport.scrollLeft;
+      });
+
+      window.addEventListener('mouseup', () => {
+        isDragging = false;
+        viewport.classList.remove('is-dragging');
+      });
+
+      viewport.addEventListener('mousemove', (e) => {
+        if (!isDragging) return;
+        e.preventDefault();
+        const x = e.pageX - viewport.offsetLeft;
+        const walk = (x - startX) * 1.15;
+        viewport.scrollLeft = startScrollLeft - walk;
+      });
+
+      viewport.addEventListener('wheel', (e) => {
+        if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+          e.preventDefault();
+          const delta = e.deltaY < 0 ? 0.12 : -0.12;
+          setZoom(state.zoom + delta, e.clientX);
+        }
+      }, { passive: false });
+
+      viewport.addEventListener('dblclick', (e) => {
+        if (e.target.closest('.timeline-node')) return;
+        const canvasRect = document.getElementById('timelineCanvas').getBoundingClientRect();
+        const clickX = e.clientX - canvasRect.left;
+        const innerWidth = canvasRect.width - AXIS_PADDING_X * 2;
+        const ratio = Math.min(1, Math.max(0, (clickX - AXIS_PADDING_X) / innerWidth));
+        const { startMs, endMs } = getViewportRangeMs();
+        const targetDate = new Date(startMs + ratio * (endMs - startMs));
+
+        openAddModal(
+          formatDateStr(targetDate),
+          state.scale === 'day' ? `${pad(targetDate.getHours())}:${pad(Math.floor(targetDate.getMinutes() / 15) * 15)}` : ''
+        );
+      });
+    }
+
+    function setZoom(newZoom, anchorClientX = null) {
+      const clamped = Math.min(2.6, Math.max(0.5, Math.round(newZoom * 100) / 100));
+      if (clamped === state.zoom) return;
+
+      const viewport = document.getElementById('timelineViewport');
+      const rect = viewport.getBoundingClientRect();
+      const anchorX = anchorClientX !== null ? anchorClientX - rect.left : viewport.clientWidth / 2;
+      const oldRatio = (viewport.scrollLeft + anchorX) / viewport.scrollWidth;
+
+      state.zoom = clamped;
+      renderAll();
+
+      requestAnimationFrame(() => {
+        viewport.scrollLeft = oldRatio * viewport.scrollWidth - anchorX;
+      });
+    }
+
+    // ==============================================
+    // 8. 快速日期微調邏輯 & Modal 管理
+    // ==============================================
+    function nudgeStartDate(action) {
+      const input = document.getElementById('startDate');
+      const normalized = parseFlexibleDate(input.value);
+      let base = normalized ? new Date(normalized + 'T00:00:00') : new Date(TODAY.getFullYear(), TODAY.getMonth(), TODAY.getDate());
+      if (action === 'today') {
+        base = new Date(TODAY.getFullYear(), TODAY.getMonth(), TODAY.getDate());
+      } else if (action === '-1y') base.setFullYear(base.getFullYear() - 1);
+      else if (action === '+1y') base.setFullYear(base.getFullYear() + 1);
+      else if (action === '-1m') base.setMonth(base.getMonth() - 1);
+      else if (action === '+1m') base.setMonth(base.getMonth() + 1);
+      else if (action === '-1d') base.setDate(base.getDate() - 1);
+      else if (action === '+1d') base.setDate(base.getDate() + 1);
+
+      input.value = formatDateStr(base);
+    }
+
+    function syncEndDateVisibility(show) {
+      const toggle = document.getElementById('hasEndDateToggle');
+      const container = document.getElementById('endDateContainer');
+      toggle.checked = show;
+      container.classList.toggle('hidden', !show);
+      if (show && !document.getElementById('endDate').value) {
+        document.getElementById('endDate').value = document.getElementById('startDate').value || formatDateStr(TODAY);
+      }
+    }
+
+    function renderModalCategoryOptions(selectedKey) {
+      const wrap = document.getElementById('modalCategoryOptions');
+      wrap.innerHTML = Object.entries(CATEGORIES).map(([key, cat]) => {
+        const active = selectedKey === key;
+        return `
+          <button type="button" data-cat="${key}" class="modal-cat-btn px-3 py-1.5 rounded-lg text-xs font-semibold border flex items-center gap-1.5 transition"
+                  style="${active ? `background:${cat.bgSoft}; border-color:${cat.color}; color:${cat.color}; box-shadow:0 0 0 1px ${cat.color};` : 'background:#ffffff; border-color:#cbd5e1; color:#475569;'}">
+            <span class="w-2 h-2 rounded-full" style="background:${cat.color};"></span>${cat.label}
+          </button>
+        `;
+      }).join('');
+      wrap.querySelectorAll('.modal-cat-btn').forEach(btn => {
+        btn.onclick = () => {
+          document.getElementById('eventCategory').value = btn.dataset.cat;
+          renderModalCategoryOptions(btn.dataset.cat);
+        };
+      });
+    }
+
+    function openAddModal(defaultDate = null, defaultTime = '') {
+      document.getElementById('modalTitle').textContent = '新增事件';
+      document.getElementById('eventId').value = '';
+      document.getElementById('eventTitle').value = '';
+      populateCountrySelect(state.selectedCountry !== 'all' ? state.selectedCountry : state.countries[0]);
+      document.getElementById('startDate').value = defaultDate || formatDateStr(state.cursorDate);
+      document.getElementById('startTime').value = defaultTime;
+      document.getElementById('endDate').value = '';
+      document.getElementById('endTime').value = '';
+      syncEndDateVisibility(false);
+      document.getElementById('eventDescription').value = '';
+      document.getElementById('eventCategory').value = 'politics';
+      document.getElementById('deleteInModalBtn').classList.add('hidden');
+      renderModalCategoryOptions('politics');
+
+      const m = document.getElementById('eventModal');
+      m.classList.remove('hidden');
+      m.classList.add('flex');
+      document.getElementById('eventTitle').focus();
+    }
+
+    function openEditModal(id) {
+      const ev = state.events.find(e => e.id === id);
+      if (!ev) return;
+      document.getElementById('modalTitle').textContent = '編輯事件與日期';
+      document.getElementById('eventId').value = ev.id;
+      document.getElementById('eventTitle').value = ev.title;
+      populateCountrySelect(ev.country || state.countries[0] || '台灣');
+      document.getElementById('startDate').value = ev.startDate;
+      document.getElementById('startTime').value = ev.startTime || '';
+      document.getElementById('endDate').value = ev.endDate || '';
+      document.getElementById('endTime').value = ev.endTime || '';
+      syncEndDateVisibility(Boolean(ev.endDate || ev.endTime));
+      document.getElementById('eventDescription').value = ev.description || '';
+      const validCat = CATEGORIES[ev.category] ? ev.category : 'politics';
+      document.getElementById('eventCategory').value = validCat;
+      document.getElementById('deleteInModalBtn').classList.remove('hidden');
+      renderModalCategoryOptions(validCat);
+
+      const m = document.getElementById('eventModal');
+      m.classList.remove('hidden');
+      m.classList.add('flex');
+    }
+
+    function closeEventModal() {
+      const m = document.getElementById('eventModal');
+      m.classList.add('hidden');
+      m.classList.remove('flex');
+    }
+
+    function openDetailModal(id) {
+      const ev = state.events.find(e => e.id === id);
+      if (!ev) return;
+      state.activeDetailId = id;
+      const cat = CATEGORIES[ev.category] || CATEGORIES.other;
+
+      const badge = document.getElementById('detailCategoryBadge');
+      badge.style.cssText = `background:${cat.bgSoft}; color:${cat.color}; border:1px solid ${cat.border};`;
+      badge.innerHTML = `<span class="w-1.5 h-1.5 rounded-full" style="background:${cat.color};"></span>${cat.label}`;
+
+      document.getElementById('detailTitle').textContent = ev.title;
+      document.getElementById('detailStart').textContent = `${ev.startDate} ${ev.startTime || '（全天）'}`;
+
+      const endRow = document.getElementById('detailEndRow');
+      if (ev.endDate || ev.endTime) {
+        endRow.classList.remove('hidden');
+        document.getElementById('detailEnd').textContent = `${ev.endDate || ev.startDate} ${ev.endTime || ''}`;
+      } else {
+        endRow.classList.add('hidden');
+      }
+
+      document.getElementById('detailDescription').textContent = ev.description || '（無備註說明）';
+
+      const m = document.getElementById('detailModal');
+      m.classList.remove('hidden');
+      m.classList.add('flex');
+    }
+
+    function closeDetailModal() {
+      const m = document.getElementById('detailModal');
+      m.classList.add('hidden');
+      m.classList.remove('flex');
+      state.activeDetailId = null;
+    }
+
+    function askDelete(id) {
+      state.pendingClearAll = false;
+      state.pendingDeleteId = id;
+      document.getElementById('confirmTitle').textContent = '確定要刪除此事件嗎？';
+      document.getElementById('confirmDesc').textContent = '刪除後將無法復原。';
+      document.getElementById('confirmDeleteBtn').textContent = '確定刪除';
+      const m = document.getElementById('confirmModal');
+      m.classList.remove('hidden');
+      m.classList.add('flex');
+    }
+
+    function askClearAllEvents() {
+      if (state.events.length === 0) {
+        showToast('目前沒有任何事件可以清空');
+        return;
+      }
+      state.pendingClearAll = true;
+      state.pendingDeleteId = null;
+      document.getElementById('confirmTitle').textContent = '確定要清空所有事件嗎？';
+      document.getElementById('confirmDesc').textContent = `這將移除全部 ${state.events.length} 筆事件紀錄（包含所有國家版面），且無法復原。`;
+      document.getElementById('confirmDeleteBtn').textContent = '確定清空';
+      const m = document.getElementById('confirmModal');
+      m.classList.remove('hidden');
+      m.classList.add('flex');
+    }
+
+    function closeConfirmModal() {
+      state.pendingDeleteId = null;
+      state.pendingClearAll = false;
+      const m = document.getElementById('confirmModal');
+      m.classList.add('hidden');
+      m.classList.remove('flex');
+    }
+
+    // ==============================================
+    // 9. 綁定控制列與鍵盤快捷鍵
+    // ==============================================
+    function initControls() {
+      document.querySelectorAll('.scale-btn').forEach(btn => {
+        btn.onclick = () => {
+          const nextScale = btn.dataset.scale;
+          if (nextScale === '5y') {
+            state.anchorYear = TODAY.getFullYear() - 4;
+          } else if (nextScale === '10y') {
+            state.anchorYear = TODAY.getFullYear() - 9;
+          } else if (nextScale === 'custom' && !isMultiYearScale()) {
+            state.anchorYear = Math.max(1, TODAY.getFullYear() - Math.floor(state.customYears / 2));
+          }
+          state.scale = nextScale;
+          state.zoom = 1.0;
+          saveSettings();
+          renderAll();
+          scrollToCenterOrToday();
+        };
+      });
+
+      const applyCustomRange = () => {
+        const yVal = parseInt(document.getElementById('customYearsInput').value, 10);
+        const startVal = parseInt(document.getElementById('customStartYearInput').value, 10);
+        if (!isNaN(yVal) && yVal >= 1) {
+          state.customYears = Math.min(500, yVal);
+        }
+        if (!isNaN(startVal) && startVal >= 1) {
+          state.anchorYear = startVal;
+        }
+        state.scale = 'custom';
+        state.zoom = 1.0;
+        saveSettings();
+        renderAll();
+        scrollToCenterOrToday();
+        showToast(`已切換並記住 ${state.anchorYear} – ${state.anchorYear + state.customYears - 1}（共 ${state.customYears} 年）`);
+      };
+
+      document.getElementById('applyCustomRangeBtn').onclick = applyCustomRange;
+      ['customYearsInput', 'customStartYearInput'].forEach(id => {
+        document.getElementById(id).addEventListener('keydown', (e) => {
+          if (e.key === 'Enter') {
+            e.preventDefault();
+            applyCustomRange();
+          }
+        });
+      });
+
+      const shiftPeriod = (dir) => {
+        const d = state.cursorDate;
+        if (isMultiYearScale()) {
+          state.anchorYear += dir * getMultiYearSpan();
+          saveSettings();
+        } else if (state.scale === 'year') {
+          state.cursorDate = new Date(d.getFullYear() + dir, d.getMonth(), 1);
+        } else if (state.scale === 'month') {
+          state.cursorDate = new Date(d.getFullYear(), d.getMonth() + dir, 1);
+        } else {
+          state.cursorDate = new Date(d.getFullYear(), d.getMonth(), d.getDate() + dir);
+        }
+        renderAll();
+      };
+
+      document.getElementById('prevPeriodBtn').onclick = () => shiftPeriod(-1);
+      document.getElementById('nextPeriodBtn').onclick = () => shiftPeriod(1);
+
+      // 點擊區間標籤彈出「自訂想看的時間範圍」編輯視窗
+      const periodPopover = document.getElementById('periodEditorPopover');
+      const popoverStartInput = document.getElementById('popoverStartYear');
+      const popoverEndInput = document.getElementById('popoverEndYear');
+      const popoverPreview = document.getElementById('popoverSpanPreview');
+
+      const updatePopoverPreview = () => {
+        const s = parseInt(popoverStartInput.value, 10);
+        const e = parseInt(popoverEndInput.value, 10);
+        if (!isNaN(s) && !isNaN(e) && e >= s) {
+          popoverPreview.textContent = `將顯示 ${s} – ${e}（共 ${e - s + 1} 年）`;
+          popoverPreview.classList.remove('text-[#8c2f39]');
+          popoverPreview.classList.add('text-[#0b2545]');
+        } else {
+          popoverPreview.textContent = '結束年份必須大於或等於起始年份';
+          popoverPreview.classList.add('text-[#8c2f39]');
+        }
+      };
+
+      const openPeriodPopover = () => {
+        const currentStart = isMultiYearScale() ? state.anchorYear : state.cursorDate.getFullYear();
+        const currentEnd = isMultiYearScale() ? state.anchorYear + getMultiYearSpan() - 1 : state.cursorDate.getFullYear();
+        popoverStartInput.value = currentStart;
+        popoverEndInput.value = currentEnd;
+        updatePopoverPreview();
+        periodPopover.classList.remove('hidden');
+        popoverStartInput.focus();
+        popoverStartInput.select();
+      };
+
+      const closePeriodPopover = () => periodPopover.classList.add('hidden');
+
+      const applyPopoverRange = () => {
+        const s = parseInt(popoverStartInput.value, 10);
+        const e = parseInt(popoverEndInput.value, 10);
+        if (isNaN(s) || isNaN(e) || e < s) {
+          showToast('請輸入有效的起始與結束年份');
+          return;
+        }
+        const span = e - s + 1;
+        state.anchorYear = s;
+        state.customYears = Math.min(500, span);
+        if (span === 1) {
+          state.scale = 'year';
+          state.cursorDate = new Date(s, 0, 1);
+        } else if (span === 5) {
+          state.scale = '5y';
+        } else if (span === 10) {
+          state.scale = '10y';
+        } else {
+          state.scale = 'custom';
+        }
+        state.zoom = 1.0;
+        saveSettings();
+        closePeriodPopover();
+        renderAll();
+        scrollToCenterOrToday();
+        showToast(`已切換並記住 ${s} – ${e}（共 ${span} 年）`);
+      };
+
+      document.getElementById('currentPeriodBtn').onclick = (e) => {
+        e.stopPropagation();
+        if (periodPopover.classList.contains('hidden')) openPeriodPopover();
+        else closePeriodPopover();
+      };
+      document.getElementById('closePeriodPopoverBtn').onclick = closePeriodPopover;
+      document.getElementById('cancelPeriodPopoverBtn').onclick = closePeriodPopover;
+      document.getElementById('applyPeriodPopoverBtn').onclick = applyPopoverRange;
+      popoverStartInput.oninput = updatePopoverPreview;
+      popoverEndInput.oninput = updatePopoverPreview;
+      [popoverStartInput, popoverEndInput].forEach(inp => {
+        inp.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter') {
+            e.preventDefault();
+            applyPopoverRange();
+          } else if (e.key === 'Escape') {
+            closePeriodPopover();
+          }
+        });
+      });
+      document.addEventListener('click', (e) => {
+        if (!periodPopover.classList.contains('hidden') && !e.target.closest('#periodEditorPopover') && !e.target.closest('#currentPeriodBtn')) {
+          closePeriodPopover();
+        }
+      });
+
+      window.addEventListener('keydown', (e) => {
+        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+          e.preventDefault();
+          saveEvents();
+          saveSettings();
+          showToast(`已儲存 ${state.events.length} 筆事件紀錄與目前範圍設定`);
+          return;
+        }
+        if (['INPUT', 'TEXTAREA'].includes(document.activeElement.tagName)) return;
+        if (e.key === 'ArrowLeft') shiftPeriod(-1);
+        if (e.key === 'ArrowRight') shiftPeriod(1);
+      });
+
+      document.getElementById('saveBtn').onclick = () => {
+        saveEvents();
+        saveSettings();
+        showToast(`已儲存 ${state.events.length} 筆事件紀錄與目前範圍設定`);
+      };
+
+      // 匯出 JSON 備份檔
+      document.getElementById('exportBtn').onclick = () => {
+        if (state.events.length === 0) {
+          showToast('目前沒有任何事件可匯出');
+          return;
+        }
+        try {
+          const dataStr = JSON.stringify(state.events, null, 2);
+          const blob = new Blob([dataStr], { type: 'application/json;charset=utf-8' });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = `chronos_timeline_backup_${formatDateStr(TODAY)}.json`;
+          document.body.appendChild(a);
+          a.click();
+          document.body.removeChild(a);
+          URL.revokeObjectURL(url);
+          showToast(`已匯出 ${state.events.length} 筆事件備份`);
+        } catch (err) {
+          console.error('匯出失敗', err);
+          showToast('匯出失敗，請稍後再試');
+        }
+      };
+
+      // 匯入 JSON 備份檔（相容舊分類與無 country 欄位格式）
+      const importFileInput = document.getElementById('importFileInput');
+      document.getElementById('importBtn').onclick = () => {
+        importFileInput.value = '';
+        importFileInput.click();
+      };
+      importFileInput.onchange = (e) => {
+        const file = e.target.files && e.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = (ev) => {
+          try {
+            const parsed = JSON.parse(String(ev.target.result || ''));
+            const items = Array.isArray(parsed) ? parsed : (Array.isArray(parsed.events) ? parsed.events : null);
+            if (!items) {
+              showToast('檔案格式錯誤：請選擇包含事件陣列的 JSON 檔案');
+              return;
+            }
+
+            const defaultCountry = state.selectedCountry !== 'all' ? state.selectedCountry : (state.countries[0] || '台灣');
+            const existingIds = new Set(state.events.map(item => item.id));
+            let addedCount = 0;
+            let skippedCount = 0;
+            let minYear = Infinity;
+            let maxYear = -Infinity;
+
+            items.forEach((raw) => {
+              if (!raw || typeof raw !== 'object' || !raw.title || !raw.startDate) {
+                skippedCount++;
+                return;
+              }
+              const normalizedStart = parseFlexibleDate(raw.startDate);
+              if (!normalizedStart) {
+                skippedCount++;
+                return;
+              }
+              const id = raw.id ? String(raw.id) : `ev_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+              if (existingIds.has(id)) {
+                skippedCount++;
+                return;
+              }
+              const country = (typeof raw.country === 'string' && raw.country.trim()) ? raw.country.trim() : defaultCountry;
+              if (!state.countries.includes(country)) {
+                state.countries.push(country);
+              }
+              const category = CATEGORIES[raw.category] ? raw.category : 'politics';
+              const normalizedEnd = raw.endDate ? (parseFlexibleDate(raw.endDate) || '') : '';
+
+              state.events.push({
+                id,
+                title: String(raw.title).trim(),
+                country,
+                startDate: normalizedStart,
+                startTime: raw.startTime ? String(raw.startTime) : '',
+                endDate: normalizedEnd,
+                endTime: raw.endTime ? String(raw.endTime) : '',
+                category,
+                description: raw.description ? String(raw.description) : ''
+              });
+              existingIds.add(id);
+              addedCount++;
+
+              const yr = parseInt(normalizedStart.slice(0, 4), 10);
+              if (!isNaN(yr)) {
+                if (yr < minYear) minYear = yr;
+                if (yr > maxYear) maxYear = yr;
+              }
+            });
+
+            if (addedCount > 0) {
+              // 若匯入包含多年歷史事件，自動擴展時間軸範圍以完整顯示
+              if (minYear < Infinity && maxYear > -Infinity && maxYear > minYear) {
+                state.anchorYear = minYear;
+                state.customYears = Math.min(500, Math.max(1, maxYear - minYear + 1));
+                state.scale = 'custom';
+              }
+              saveEvents();
+              saveSettings();
+              renderAll();
+              showToast(`已成功匯入 ${addedCount} 筆事件${skippedCount > 0 ? `（略過 ${skippedCount} 筆重複或無效資料）` : ''}`);
+            } else {
+              showToast('沒有新事件被匯入（可能皆已存在或格式不符）');
+            }
+          } catch (err) {
+            console.error('匯入解析失敗', err);
+            showToast('JSON 檔案解析失敗，請確認檔案內容正確');
+          }
+        };
+        reader.readAsText(file, 'utf-8');
+      };
+
+      document.getElementById('todayBtn').onclick = () => {
+        state.cursorDate = new Date(TODAY.getFullYear(), TODAY.getMonth(), TODAY.getDate());
+        if (state.scale === '5y') state.anchorYear = TODAY.getFullYear() - 4;
+        else if (state.scale === '10y') state.anchorYear = TODAY.getFullYear() - 9;
+        else if (state.scale === 'custom') state.anchorYear = TODAY.getFullYear() - Math.floor(state.customYears / 2);
+        saveSettings();
+        renderAll();
+        scrollToCenterOrToday();
+        showToast('已定位至今日（' + formatDateStr(TODAY) + '）');
+      };
+
+      document.getElementById('clearAllEventsBtn').onclick = askClearAllEvents;
+      document.getElementById('zoomInBtn').onclick = () => setZoom(state.zoom + 0.2);
+      document.getElementById('zoomOutBtn').onclick = () => setZoom(state.zoom - 0.2);
+
+      // 快速微調按鈕
+      document.querySelectorAll('.nudge-btn').forEach(btn => {
+        btn.onclick = () => nudgeStartDate(btn.dataset.nudge);
+      });
+
+      // 跨日開關
+      document.getElementById('hasEndDateToggle').onchange = (e) => {
+        syncEndDateVisibility(e.target.checked);
+      };
+
+      // 綁定月曆圖示按鈕（支援直接打字 + 選單雙模式）
+      const bindDatePicker = (textId, btnId, nativeId) => {
+        const textInput = document.getElementById(textId);
+        const btn = document.getElementById(btnId);
+        const nativeInput = document.getElementById(nativeId);
+        if (!textInput || !btn || !nativeInput) return;
+
+        btn.onclick = () => {
+          const parsed = parseFlexibleDate(textInput.value);
+          if (parsed) nativeInput.value = parsed;
+          if (typeof nativeInput.showPicker === 'function') {
+            nativeInput.showPicker();
+          } else {
+            nativeInput.click();
+          }
+        };
+
+        nativeInput.onchange = () => {
+          if (nativeInput.value) textInput.value = nativeInput.value;
+        };
+
+        textInput.addEventListener('blur', () => {
+          if (!textInput.value.trim()) return;
+          const parsed = parseFlexibleDate(textInput.value);
+          if (parsed) textInput.value = parsed;
+        });
+      };
+
+      bindDatePicker('startDate', 'startDatePickerBtn', 'startDateNative');
+      bindDatePicker('endDate', 'endDatePickerBtn', 'endDateNative');
+
+      document.getElementById('addEventBtn').onclick = () => openAddModal();
+      document.getElementById('closeModalBtn').onclick = closeEventModal;
+      document.getElementById('cancelModalBtn').onclick = closeEventModal;
+      document.getElementById('closeDetailBtn').onclick = closeDetailModal;
+      document.getElementById('cancelConfirmBtn').onclick = closeConfirmModal;
+
+      document.getElementById('detailEditBtn').onclick = () => {
+        const id = state.activeDetailId;
+        closeDetailModal();
+        if (id) openEditModal(id);
+      };
+      document.getElementById('detailFocusBtn').onclick = () => {
+        if (state.activeDetailId) focusEventOnTimeline(state.activeDetailId, false);
+      };
+      document.getElementById('detailDeleteBtn').onclick = () => {
+        if (state.activeDetailId) askDelete(state.activeDetailId);
+      };
+      document.getElementById('deleteInModalBtn').onclick = () => {
+        const id = document.getElementById('eventId').value;
+        if (id) askDelete(id);
+      };
+
+      document.getElementById('confirmDeleteBtn').onclick = () => {
+        if (state.pendingClearAll) {
+          state.events = [];
+          state.highlightedId = null;
+          state.activeDetailId = null;
+          saveEvents();
+          closeConfirmModal();
+          closeDetailModal();
+          closeEventModal();
+          renderAll();
+          showToast('已清空所有事件紀錄');
+          return;
+        }
+        if (!state.pendingDeleteId) return;
+        state.events = state.events.filter(e => e.id !== state.pendingDeleteId);
+        saveEvents();
+        closeConfirmModal();
+        closeDetailModal();
+        closeEventModal();
+        renderAll();
+        showToast('事件已刪除');
+      };
+
+      document.getElementById('eventForm').onsubmit = (e) => {
+        e.preventDefault();
+        const id = document.getElementById('eventId').value;
+        const hasEnd = document.getElementById('hasEndDateToggle').checked;
+
+        const parsedStart = parseFlexibleDate(document.getElementById('startDate').value);
+        if (!parsedStart) {
+          showToast('開始日期格式不正確，請輸入例如 1895-05-25 或 1895年5月');
+          document.getElementById('startDate').focus();
+          return;
+        }
+
+        let parsedEnd = '';
+        if (hasEnd) {
+          const rawEnd = document.getElementById('endDate').value.trim();
+          if (rawEnd) {
+            parsedEnd = parseFlexibleDate(rawEnd);
+            if (!parsedEnd) {
+              showToast('結束日期格式不正確，請輸入例如 1895-11-18');
+              document.getElementById('endDate').focus();
+              return;
+            }
+          }
+        }
+
+        const payload = {
+          id: id || 'ev_' + Date.now(),
+          title: document.getElementById('eventTitle').value.trim(),
+          country: document.getElementById('eventCountry').value || state.countries[0] || '台灣',
+          startDate: parsedStart,
+          startTime: document.getElementById('startTime').value,
+          endDate: parsedEnd,
+          endTime: hasEnd ? document.getElementById('endTime').value : '',
+          category: document.getElementById('eventCategory').value,
+          description: document.getElementById('eventDescription').value.trim()
+        };
+
+        if (id) {
+          const idx = state.events.findIndex(ev => ev.id === id);
+          if (idx > -1) state.events[idx] = payload;
+          showToast('已更新事件');
+        } else {
+          state.events.push(payload);
+          showToast('已新增事件');
+        }
+
+        state.cursorDate = new Date(payload.startDate + 'T00:00:00');
+        state.highlightedId = payload.id;
+        saveEvents();
+        closeEventModal();
+        renderAll();
+        focusEventOnTimeline(payload.id, false);
+      };
+
+      // 新增國家版面彈窗控制
+      const countryModal = document.getElementById('countryModal');
+      const closeCountryModal = () => {
+        countryModal.classList.add('hidden');
+        countryModal.classList.remove('flex');
+      };
+      document.getElementById('addCountryBtn').onclick = () => {
+        document.getElementById('newCountryName').value = '';
+        countryModal.classList.remove('hidden');
+        countryModal.classList.add('flex');
+        document.getElementById('newCountryName').focus();
+      };
+      document.getElementById('closeCountryModalBtn').onclick = closeCountryModal;
+      document.getElementById('cancelCountryBtn').onclick = closeCountryModal;
+      document.getElementById('countryForm').onsubmit = (e) => {
+        e.preventDefault();
+        const name = document.getElementById('newCountryName').value.trim();
+        if (!name) return;
+        if (!state.countries.includes(name)) {
+          state.countries.push(name);
+          showToast(`已新增「${name}」國家版面`);
+        } else {
+          showToast(`「${name}」版面已存在，已為您切換過去`);
+        }
+        state.selectedCountry = name;
+        saveSettings();
+        closeCountryModal();
+        renderAll();
+      };
+      countryModal.addEventListener('click', (e) => {
+        if (e.target.id === 'countryModal') closeCountryModal();
+      });
+
+      ['eventModal', 'detailModal', 'confirmModal'].forEach(id => {
+        document.getElementById(id).addEventListener('click', (e) => {
+          if (e.target.id === id) {
+            if (id === 'eventModal') closeEventModal();
+            if (id === 'detailModal') closeDetailModal();
+            if (id === 'confirmModal') closeConfirmModal();
+          }
+        });
+      });
+
+      window.addEventListener('resize', () => renderAll());
+    }
+
+    function scrollToCenterOrToday() {
+      const viewport = document.getElementById('timelineViewport');
+      const todayEl = document.querySelector('.today-indicator-line');
+      if (todayEl) {
+        const left = todayEl.offsetLeft - viewport.clientWidth / 2;
+        viewport.scrollTo({ left: Math.max(0, left), behavior: 'smooth' });
+      } else {
+        viewport.scrollTo({ left: 0, behavior: 'smooth' });
+      }
+    }
+
+    window.addEventListener('DOMContentLoaded', () => {
+      loadSettings();
+      loadEvents();
+      initControls();
+      initCanvasGestures();
+      renderAll();
+      setTimeout(scrollToCenterOrToday, 120);
+    });
+  </script>
+</body>
+</html>
