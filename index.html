@@ -80,40 +80,32 @@
       height: 2px;
     }
 
-    /* -----------------------------------------------------------
-       關鍵修復：徹底消除 Hover 抖動 Bug
-       外層 .timeline-node 與 .node-card 的幾何邊界與 hit-box 完全固定，
-       不對 hovered 元素使用 translateY 或 scale 改變位置/碰撞箱！
-       僅透過 border-color、background-color 與 box-shadow 做平滑視覺回饋。
-       ----------------------------------------------------------- */
-    .timeline-node {
-      transition: opacity 0.18s ease;
-    }
-    .timeline-node:hover,
-    .timeline-node.is-highlighted {
-      z-index: 40 !important;
-    }
-    .timeline-node .node-card {
+    /* 獨立分層後的卡片、圓點與引線互動樣式（完全無位置偏移，避免 Hover 抖動） */
+    .timeline-card {
       transition: border-color 0.15s ease, box-shadow 0.15s ease, background-color 0.15s ease;
     }
-    .timeline-node:hover .node-card,
-    .timeline-node.is-highlighted .node-card {
+    .timeline-card:hover,
+    .timeline-card.is-hovered,
+    .timeline-card.is-highlighted {
+      z-index: 40 !important;
       border-color: #0b2545 !important;
       background-color: #f8fafc !important;
       box-shadow: 0 0 0 2px rgba(11, 37, 69, 0.14), 0 8px 20px rgba(11, 37, 69, 0.12);
     }
-    .timeline-node .node-dot {
+    .timeline-dot {
       transition: box-shadow 0.15s ease;
     }
-    .timeline-node:hover .node-dot,
-    .timeline-node.is-highlighted .node-dot {
-      box-shadow: 0 0 0 4px rgba(11, 37, 69, 0.18);
+    .timeline-dot.is-hovered,
+    .timeline-dot.is-highlighted {
+      z-index: 18 !important;
+      box-shadow: 0 0 0 4px rgba(11, 37, 69, 0.22);
     }
-    .timeline-node .node-stem {
+    .timeline-stem {
       transition: opacity 0.15s ease;
     }
-    .timeline-node:hover .node-stem,
-    .timeline-node.is-highlighted .node-stem {
+    .timeline-stem.is-hovered,
+    .timeline-stem.is-highlighted {
+      z-index: 14 !important;
       opacity: 1 !important;
     }
 
@@ -152,10 +144,10 @@
     }
   </style>
 </head>
-<body class="bg-white text-[#1e293b] min-h-screen flex flex-col font-sans selection:bg-[#0b2545]/15 selection:text-[#0b2545]">
+<body class="bg-white text-[#1e293b] min-h-screen lg:h-screen lg:overflow-hidden flex flex-col font-sans selection:bg-[#0b2545]/15 selection:text-[#0b2545]">
 
   <!-- 頂部控制導覽列：深海軍藍學術標題風格 -->
-  <header class="sticky top-0 z-30 bg-[#0b2545] text-white shadow-sm">
+  <header class="shrink-0 sticky top-0 z-30 bg-[#0b2545] text-white shadow-sm">
     <div class="max-w-[1920px] mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
       <!-- 品牌識別 -->
       <div class="flex items-center gap-3 shrink-0">
@@ -205,7 +197,7 @@
                 <input id="popoverStartYear" type="number" min="1" max="9999" class="w-full px-2.5 py-1.5 rounded-lg bg-[#f4f6f9] border border-[#cbd5e1] focus:border-[#0b2545] focus:bg-white text-sm font-mono font-bold text-[#0b2545] focus:outline-none" />
               </div>
               <div>
-                <label for="popoverEndYear" class="block text-[11px] font-semibold text-[#64748b] mb-1">結束年份</label>
+                <label for="popoverEndYear" class="block text-[11px] font-semibold text-[#64748b] mb-1">結束年份（上限 +3 年）</label>
                 <input id="popoverEndYear" type="number" min="1" max="9999" class="w-full px-2.5 py-1.5 rounded-lg bg-[#f4f6f9] border border-[#cbd5e1] focus:border-[#0b2545] focus:bg-white text-sm font-mono font-bold text-[#0b2545] focus:outline-none" />
               </div>
             </div>
@@ -239,7 +231,7 @@
       </div>
 
       <!-- 右側工具按鈕 -->
-      <div class="flex items-center gap-2 shrink-0">
+      <div class="flex items-center gap-2 shrink-0 flex-wrap">
         <button id="todayBtn" type="button" class="px-2.5 sm:px-3 py-1.5 rounded-lg border border-white/25 hover:bg-white/10 text-xs font-semibold text-white transition">
           今天
         </button>
@@ -265,7 +257,7 @@
   </header>
 
   <!-- 國家 / 版面獨立分頁列 -->
-  <div class="bg-[#132c4c] border-b border-white/10">
+  <div class="shrink-0 bg-[#132c4c] border-b border-white/10">
     <div class="max-w-[1920px] mx-auto px-4 sm:px-6 py-1.5 flex items-center justify-between gap-3 overflow-x-auto">
       <div class="flex items-center gap-2 shrink-0">
         <span class="text-[11px] font-semibold text-[#cbd5e1] tracking-wider uppercase flex items-center gap-1.5 shrink-0 mr-1">
@@ -283,7 +275,7 @@
   </div>
 
   <!-- 篩選、搜尋與縮放控制列 -->
-  <div class="bg-[#f4f6f9] border-b border-[#d1d9e6]">
+  <div class="shrink-0 bg-[#f4f6f9] border-b border-[#d1d9e6]">
     <div class="max-w-[1920px] mx-auto px-4 sm:px-6 py-2.5 flex flex-wrap items-center justify-between gap-3">
       <div class="flex flex-wrap items-center gap-2">
         <div class="relative">
@@ -296,12 +288,12 @@
         <div id="categoryFilterBar" class="flex flex-wrap items-center gap-1.5"></div>
       </div>
 
-      <!-- 縮放控制 -->
+      <!-- 縮放控制（上限提升至 10000%，方便拉開密集年份） -->
       <div class="flex items-center gap-2 text-xs text-[#475569]">
         <button id="zoomOutBtn" type="button" title="縮小" class="w-6 h-6 rounded border border-[#cbd5e1] bg-white hover:border-[#0b2545] text-[#0b2545] font-bold flex items-center justify-center transition">−</button>
-        <input id="zoomSlider" type="range" min="0.5" max="2.6" step="0.05" value="1" class="navy-slider w-24 sm:w-28" />
+        <input id="zoomSlider" type="range" min="0.5" max="100" step="0.1" value="1" class="navy-slider w-24 sm:w-28" />
         <button id="zoomInBtn" type="button" title="放大" class="w-6 h-6 rounded border border-[#cbd5e1] bg-white hover:border-[#0b2545] text-[#0b2545] font-bold flex items-center justify-center transition">＋</button>
-        <span id="zoomPercentLabel" class="font-mono text-[11px] font-semibold text-[#0b2545] w-10 text-right">100%</span>
+        <span id="zoomPercentLabel" class="font-mono text-[11px] font-semibold text-[#0b2545] w-14 text-right">100%</span>
       </div>
     </div>
   </div>
@@ -309,7 +301,7 @@
   <!-- 主工作區：左側獨立清單欄 + 右側橫向時間軸畫布 -->
   <main class="flex-1 flex flex-col lg:flex-row min-h-0 max-w-[1920px] w-full mx-auto">
     <!-- 左側獨立事件對照清單 -->
-    <aside id="eventListSidebar" class="w-full lg:w-[360px] xl:w-[400px] shrink-0 bg-[#f8fafc] border-b lg:border-b-0 lg:border-r border-[#d1d9e6] flex flex-col max-h-[340px] lg:max-h-[calc(100vh-116px)]">
+    <aside id="eventListSidebar" class="w-full lg:w-[360px] xl:w-[400px] shrink-0 bg-[#f8fafc] border-b lg:border-b-0 lg:border-r border-[#d1d9e6] flex flex-col max-h-[320px] lg:max-h-none lg:h-full min-h-0">
       <div class="px-4 py-3 bg-[#0b2545] text-white flex items-center justify-between gap-2 shrink-0">
         <div class="flex items-center gap-2">
           <span class="w-2 h-2 rounded-sm bg-white/80"></span>
@@ -323,18 +315,20 @@
       <div id="eventListDrawer" class="flex-1 overflow-y-auto p-3 space-y-2.5"></div>
     </aside>
 
-    <!-- 右側橫向視覺化時間軸畫布 -->
-    <section class="flex-1 flex flex-col min-w-0 bg-white relative">
-      <div id="timelineViewport" class="flex-1 overflow-x-auto overflow-y-hidden relative min-h-[540px] lg:min-h-[calc(100vh-116px)]">
-        <div id="timelineCanvas" class="relative h-full min-h-[540px]">
-          <div id="ticksLayer" class="absolute inset-0"></div>
-          <div id="durationBarsLayer" class="absolute inset-0 pointer-events-none"></div>
-          <div class="axis-core-line absolute left-0 right-0 top-1/2 -translate-y-1/2 z-10 pointer-events-none"></div>
-          <div id="todayMarkerLayer" class="absolute inset-0 pointer-events-none z-10"></div>
-          <div id="eventsLayer" class="absolute inset-0 z-20"></div>
+    <!-- 右側橫向視覺化時間軸畫布（獨立分層，引線永遠在卡片後方） -->
+    <section class="flex-1 flex flex-col min-w-0 min-h-0 bg-white relative">
+      <div id="timelineViewport" class="flex-1 overflow-auto relative min-h-[420px] lg:min-h-0">
+        <div id="timelineCanvas" class="relative min-h-[420px]">
+          <div id="ticksLayer" class="absolute inset-0 z-[1] pointer-events-none"></div>
+          <div id="durationBarsLayer" class="absolute inset-0 z-[5] pointer-events-none"></div>
+          <div id="axisCoreLine" class="axis-core-line absolute left-0 right-0 z-[10] pointer-events-none" style="top: 50%; transform: translateY(-50%);"></div>
+          <div id="todayMarkerLayer" class="absolute inset-0 z-[11] pointer-events-none"></div>
+          <div id="stemsLayer" class="absolute inset-0 z-[12] pointer-events-none"></div>
+          <div id="dotsLayer" class="absolute inset-0 z-[15] pointer-events-none"></div>
+          <div id="eventsLayer" class="absolute inset-0 z-[20]"></div>
         </div>
       </div>
-      <div class="px-4 py-1.5 bg-[#f4f6f9] border-t border-[#d1d9e6] text-[11px] text-[#64748b] flex flex-wrap items-center justify-between gap-2">
+      <div class="shrink-0 px-4 py-1.5 bg-[#f4f6f9] border-t border-[#d1d9e6] text-[11px] text-[#64748b] flex flex-wrap items-center justify-between gap-2">
         <span>提示：滑鼠拖曳平移時間軸・滾輪縮放刻度・雙擊空白處新增事件・點擊上方區間文字可自訂起訖年份</span>
         <span class="font-mono text-[#0b2545]/70">Chronos Editorial Theme</span>
       </div>
@@ -547,6 +541,8 @@
     const STORAGE_KEY = 'chronos_visual_timeline_v4_blank';
     const SETTINGS_KEY = 'chronos_visual_timeline_settings_v1';
     const TODAY = new Date();
+    const MAX_END_YEAR = TODAY.getFullYear() + 3;
+    const clampEndYear = (year) => Math.min(year, MAX_END_YEAR);
 
     const CATEGORIES = {
       politics: { label: '政治與法制', color: '#0b2545', bgSoft: '#e8eef5', border: '#9fb3c8' },
@@ -563,24 +559,20 @@
     // 智慧解析日期（支援中文輸入法、全形數字與多種格式）
     function parseFlexibleDate(raw) {
       if (!raw) return null;
-      // 將全形數字與常見全形符號轉為半形
       let s = String(raw)
         .replace(/[０-９]/g, ch => String.fromCharCode(ch.charCodeAt(0) - 0xFEE0))
         .replace(/[／．－—–、。]/g, '-')
         .replace(/\s+/g, '')
         .trim();
 
-      // 支援 1895年5月25日 或 1895年5月 或 1895年
       s = s.replace(/年|月/g, '-').replace(/日|號/g, '').replace(/-+$/g, '');
 
       let y, m = 1, d = 1;
       if (/^\d{8}$/.test(s)) {
-        // 8 碼純數字：18950525
         y = parseInt(s.slice(0, 4), 10);
         m = parseInt(s.slice(4, 6), 10);
         d = parseInt(s.slice(6, 8), 10);
       } else if (/^\d{6}$/.test(s)) {
-        // 6 碼純數字：189505
         y = parseInt(s.slice(0, 4), 10);
         m = parseInt(s.slice(4, 6), 10);
       } else {
@@ -603,7 +595,7 @@
     }
 
     // ==============================================
-    // 3. 應用程式狀態 (State)
+    // 2. 應用程式狀態 (State)
     // ==============================================
     const state = {
       events: [],
@@ -614,6 +606,7 @@
       anchorYear: TODAY.getFullYear() - 4,
       customYears: 15,
       zoom: 1.0,
+      axisY: 270,
       searchQuery: '',
       selectedCategory: 'all',
       highlightedId: null,
@@ -645,7 +638,7 @@
     }
 
     // ==============================================
-    // 4. 資料讀寫 (localStorage)
+    // 3. 資料讀寫 (localStorage)
     // ==============================================
     function loadSettings() {
       try {
@@ -657,7 +650,7 @@
             state.scale = parsed.scale;
           }
           if (Number.isInteger(parsed.anchorYear) && parsed.anchorYear >= 1) {
-            state.anchorYear = parsed.anchorYear;
+            state.anchorYear = Math.min(parsed.anchorYear, MAX_END_YEAR);
           }
           if (Number.isInteger(parsed.customYears) && parsed.customYears >= 1) {
             state.customYears = Math.min(500, parsed.customYears);
@@ -740,15 +733,18 @@
       const d = state.cursorDate.getDate();
 
       if (isMultiYearScale()) {
+        const safeStart = Math.min(state.anchorYear, MAX_END_YEAR);
         const span = getMultiYearSpan();
+        const inclusiveEnd = Math.max(safeStart, clampEndYear(safeStart + span - 1));
         return {
-          startMs: new Date(state.anchorYear, 0, 1, 0, 0, 0).getTime(),
-          endMs: new Date(state.anchorYear + span, 0, 1, 0, 0, 0).getTime()
+          startMs: new Date(safeStart, 0, 1, 0, 0, 0).getTime(),
+          endMs: new Date(inclusiveEnd + 1, 0, 1, 0, 0, 0).getTime()
         };
       } else if (state.scale === 'year') {
+        const safeY = clampEndYear(y);
         return {
-          startMs: new Date(y, 0, 1, 0, 0, 0).getTime(),
-          endMs: new Date(y + 1, 0, 1, 0, 0, 0).getTime()
+          startMs: new Date(safeY, 0, 1, 0, 0, 0).getTime(),
+          endMs: new Date(safeY + 1, 0, 1, 0, 0, 0).getTime()
         };
       } else if (state.scale === 'month') {
         return {
@@ -761,6 +757,13 @@
           endMs: new Date(y, m, d + 1, 0, 0, 0).getTime()
         };
       }
+    }
+
+    function getEffectiveYearSpan() {
+      const { startMs, endMs } = getViewportRangeMs();
+      const startY = new Date(startMs).getFullYear();
+      const endY = new Date(endMs).getFullYear();
+      return Math.max(1, endY - startY);
     }
 
     function getFilteredEvents() {
@@ -777,8 +780,33 @@
       });
     }
 
+    // 2D 空隙自動搜尋演算法：找出該 X 範圍內離軸線最近、且完全不重疊的垂直位置
+    function findVerticalSlot(placedRects, xLeft, xRight, cardH, baseGap, gapX, gapY) {
+      const overlaps = placedRects
+        .filter(r => r.right + gapX > xLeft && r.left - gapX < xRight)
+        .sort((a, b) => a.start - b.start);
+
+      let yDist = baseGap;
+      for (const r of overlaps) {
+        if (yDist + cardH + gapY <= r.start) {
+          break;
+        }
+        if (yDist < r.end + gapY) {
+          yDist = r.end + gapY;
+        }
+      }
+      return yDist;
+    }
+
+    // 同步高亮同一個事件的卡片、圓點與引線
+    function setEventHoverClass(eventId, className, active) {
+      document.querySelectorAll(`[data-id="${eventId}"]`).forEach(el => {
+        el.classList.toggle(className, active);
+      });
+    }
+
     // ==============================================
-    // 5. 核心渲染：橫向視覺化時間軸
+    // 4. 核心渲染：橫向視覺化時間軸（2-Pass 實測高度 + 零重疊動態排版）
     // ==============================================
     function renderAll() {
       updateToolbarUI();
@@ -789,7 +817,10 @@
       const canvas = document.getElementById('timelineCanvas');
       const ticksLayer = document.getElementById('ticksLayer');
       const barsLayer = document.getElementById('durationBarsLayer');
+      const axisCoreLine = document.getElementById('axisCoreLine');
       const todayLayer = document.getElementById('todayMarkerLayer');
+      const stemsLayer = document.getElementById('stemsLayer');
+      const dotsLayer = document.getElementById('dotsLayer');
       const eventsLayer = document.getElementById('eventsLayer');
 
       const innerWidth = Math.max(
@@ -803,24 +834,6 @@
       const spanMs = endMs - startMs;
       const msToX = (ms) => AXIS_PADDING_X + ((ms - startMs) / spanMs) * innerWidth;
 
-      renderTicks(ticksLayer, startMs, endMs, msToX);
-
-      // 今日指針線
-      const nowMs = TODAY.getTime();
-      if (nowMs >= startMs && nowMs <= endMs) {
-        const tx = msToX(nowMs);
-        todayLayer.innerHTML = `
-          <div class="today-indicator-line absolute top-0 bottom-0 w-[1.5px] bg-[#8c2f39]/75" style="left:${tx}px">
-            <div class="absolute top-3 left-1/2 -translate-x-1/2 px-2 py-0.5 rounded bg-[#8c2f39] text-white font-mono text-[10px] font-bold tracking-wider whitespace-nowrap shadow-sm">
-              TODAY ${pad(TODAY.getMonth() + 1)}/${pad(TODAY.getDate())}
-            </div>
-            <div class="absolute top-1/2 -translate-y-1/2 left-1/2 -translate-x-1/2 w-2.5 h-2.5 rounded-full bg-[#8c2f39] ring-4 ring-[#8c2f39]/20"></div>
-          </div>
-        `;
-      } else {
-        todayLayer.innerHTML = '';
-      }
-
       const filtered = getFilteredEvents();
       const visibleEvents = filtered.filter(ev => {
         const sMs = parseEventDateTime(ev.startDate, ev.startTime, false);
@@ -830,7 +843,131 @@
         return parseEventDateTime(a.startDate, a.startTime) - parseEventDateTime(b.startDate, b.startTime);
       });
 
-      // Duration Bars
+      const expandFullTitle = state.zoom >= 2.5 || !isMultiYearScale();
+      const cardWidth = expandFullTitle ? (state.scale === 'day' ? 220 : 208) : 196;
+
+      // Pass 1：先渲染所有卡片並完整顯示標題，以實測每一張卡片的真實高度（避免換行造成重疊）
+      let cardsHtml = '';
+      visibleEvents.forEach((ev) => {
+        const cat = CATEGORIES[ev.category] || CATEGORIES.politics;
+        const timeLabel = formatShortTimeLabel(ev);
+        const isHighlighted = state.highlightedId === ev.id;
+        cardsHtml += `
+          <div data-id="${ev.id}" class="timeline-card absolute bg-white border rounded-lg px-2.5 py-1.5 shadow-sm cursor-pointer ${isHighlighted ? 'is-highlighted' : ''}" style="left:-9999px; top:0; width:${cardWidth}px; border-color:${cat.border}; z-index:20;">
+            <div class="flex items-center justify-between gap-1.5 mb-0.5">
+              <span class="text-[10px] font-mono font-semibold truncate" style="color:${cat.color};">${timeLabel}</span>
+              <span class="w-1.5 h-1.5 rounded-full shrink-0" style="background-color:${cat.color};"></span>
+            </div>
+            <div class="text-[11px] font-bold text-[#0b2545] leading-snug break-words">${escapeHtml(ev.title)}</div>
+          </div>
+        `;
+      });
+      eventsLayer.innerHTML = cardsHtml;
+
+      const cardEls = Array.from(eventsLayer.querySelectorAll('.timeline-card'));
+      const measuredHeights = cardEls.map(el => Math.ceil(el.offsetHeight) || 52);
+
+      // Pass 2：動態 2D 空隙搜尋排版（無層數上限，上方 / 下方皆零重疊）
+      const BASE_GAP_UP = 28;
+      const BASE_GAP_DOWN = 46; // 留足空間避開軸線下方的月份／日期刻度文字
+      const CARD_GAP_X = 10;
+      const CARD_GAP_Y = 8;
+      const CANVAS_PAD_TOP = 32;
+      const CANVAS_PAD_BOTTOM = 28;
+
+      const placedUp = [];
+      const placedDown = [];
+      const layout = [];
+      let maxUp = 0;
+      let maxDown = 0;
+
+      visibleEvents.forEach((ev, idx) => {
+        const sMs = parseEventDateTime(ev.startDate, ev.startTime, false);
+        const rawX = Math.round(msToX(Math.max(sMs, startMs)));
+        const cardH = measuredHeights[idx];
+        const cardLeft = Math.round(Math.min(Math.max(8, rawX - cardWidth / 2), totalWidth - cardWidth - 8));
+        const cardRight = cardLeft + cardWidth;
+
+        const upDist = findVerticalSlot(placedUp, cardLeft, cardRight, cardH, BASE_GAP_UP, CARD_GAP_X, CARD_GAP_Y);
+        const downDist = findVerticalSlot(placedDown, cardLeft, cardRight, cardH, BASE_GAP_DOWN, CARD_GAP_X, CARD_GAP_Y);
+
+        const upOuter = upDist + cardH;
+        const downOuter = downDist + cardH;
+        let isUp;
+        if (Math.abs(upOuter - downOuter) <= 12) {
+          isUp = idx % 2 === 0;
+        } else {
+          isUp = upOuter < downOuter;
+        }
+
+        const yDist = isUp ? upDist : downDist;
+        if (isUp) {
+          placedUp.push({ left: cardLeft, right: cardRight, start: yDist, end: yDist + cardH });
+          if (yDist + cardH > maxUp) maxUp = yDist + cardH;
+        } else {
+          placedDown.push({ left: cardLeft, right: cardRight, start: yDist, end: yDist + cardH });
+          if (yDist + cardH > maxDown) maxDown = yDist + cardH;
+        }
+
+        layout.push({ ev, el: cardEls[idx], rawX, cardLeft, cardH, yDist, isUp });
+      });
+
+      // 依實際最高／最低卡片動態計算畫布高度與主軸 Y 座標
+      const minViewportH = Math.max(420, viewport.clientHeight || 540);
+      const neededH = CANVAS_PAD_TOP + maxUp + maxDown + CANVAS_PAD_BOTTOM;
+      let canvasH, axisY;
+      if (neededH <= minViewportH) {
+        canvasH = minViewportH;
+        const extra = (minViewportH - neededH) / 2;
+        axisY = Math.round(CANVAS_PAD_TOP + maxUp + extra);
+      } else {
+        canvasH = Math.round(neededH);
+        axisY = Math.round(CANVAS_PAD_TOP + maxUp);
+      }
+
+      state.axisY = axisY;
+      canvas.style.height = `${canvasH}px`;
+      axisCoreLine.style.top = `${axisY}px`;
+      axisCoreLine.style.transform = 'translateY(-50%)';
+
+      // 套用最終卡片座標，並分層繪製引線與圓點（確保引線絕不蓋住卡片標題）
+      let stemsHtml = '';
+      let dotsHtml = '';
+      layout.forEach(({ ev, el, rawX, cardLeft, cardH, yDist, isUp }) => {
+        const cat = CATEGORIES[ev.category] || CATEGORIES.politics;
+        const isHighlighted = state.highlightedId === ev.id;
+        const cardTop = isUp ? (axisY - yDist - cardH) : (axisY + yDist);
+        el.style.left = `${cardLeft}px`;
+        el.style.top = `${cardTop}px`;
+
+        const stemTop = isUp ? (axisY - yDist) : axisY;
+        stemsHtml += `<div data-id="${ev.id}" class="timeline-stem absolute -translate-x-1/2 w-[1.5px] opacity-65 ${isHighlighted ? 'is-highlighted' : ''}" style="left:${rawX}px; top:${stemTop}px; height:${yDist}px; background-color:${cat.color};"></div>`;
+        dotsHtml += `<div data-id="${ev.id}" class="timeline-dot absolute -translate-x-1/2 -translate-y-1/2 w-3 h-3 rounded-full border-2 border-white shadow-sm ${isHighlighted ? 'is-highlighted' : ''}" style="left:${rawX}px; top:${axisY}px; background-color:${cat.color};"></div>`;
+      });
+      stemsLayer.innerHTML = stemsHtml;
+      dotsLayer.innerHTML = dotsHtml;
+
+      // 渲染刻度線
+      renderTicks(ticksLayer, startMs, endMs, msToX, innerWidth, axisY);
+
+      // 今日指針線
+      const nowMs = TODAY.getTime();
+      if (nowMs >= startMs && nowMs <= endMs) {
+        const tx = msToX(nowMs);
+        const badgeTop = Math.max(8, Math.round(axisY - maxUp - 26));
+        todayLayer.innerHTML = `
+          <div class="today-indicator-line absolute top-0 bottom-0 w-[1.5px] bg-[#8c2f39]/75" style="left:${tx}px">
+            <div class="absolute left-1/2 -translate-x-1/2 px-2 py-0.5 rounded bg-[#8c2f39] text-white font-mono text-[10px] font-bold tracking-wider whitespace-nowrap shadow-sm" style="top:${badgeTop}px">
+              TODAY ${pad(TODAY.getMonth() + 1)}/${pad(TODAY.getDate())}
+            </div>
+            <div class="absolute left-1/2 -translate-x-1/2 -translate-y-1/2 w-2.5 h-2.5 rounded-full bg-[#8c2f39] ring-4 ring-[#8c2f39]/20" style="top:${axisY}px"></div>
+          </div>
+        `;
+      } else {
+        todayLayer.innerHTML = '';
+      }
+
+      // 跨時段長條
       let barsHtml = '';
       visibleEvents.forEach(ev => {
         if (!ev.endDate && !ev.endTime) return;
@@ -843,132 +980,119 @@
         const x1 = msToX(clampedStart);
         const x2 = msToX(clampedEnd);
         const w = Math.max(6, x2 - x1);
-        const cat = CATEGORIES[ev.category] || CATEGORIES.other;
-
-        barsHtml += `
-          <div class="absolute top-1/2 -translate-y-1/2 h-2.5 rounded-full"
-               style="left:${x1}px; width:${w}px; background:${cat.color}; opacity:0.25;">
-          </div>
-        `;
+        const cat = CATEGORIES[ev.category] || CATEGORIES.politics;
+        barsHtml += `<div class="absolute -translate-y-1/2 h-2.5 rounded-full opacity-35" style="left:${x1}px; top:${axisY}px; width:${w}px; background-color:${cat.color};"></div>`;
       });
       barsLayer.innerHTML = barsHtml;
 
-      // 智慧防重疊上下交錯排版
-      const cardWidth = state.scale === 'day' ? 210 : 204;
-      const laneLastRight = {
-        'up-0': -9999, 'down-0': -9999,
-        'up-1': -9999, 'down-1': -9999,
-        'up-2': -9999, 'down-2': -9999,
-      };
-      const stemHeights = { 0: 54, 1: 128, 2: 202 };
-
-      let nodesHtml = '';
-      visibleEvents.forEach((ev, idx) => {
-        const sMs = parseEventDateTime(ev.startDate, ev.startTime, false);
-        const rawX = msToX(Math.max(sMs, startMs));
-        const cat = CATEGORIES[ev.category] || CATEGORIES.other;
-
-        const preferUp = idx % 2 === 0;
-        const candidateLanes = preferUp
-          ? ['up-0', 'down-0', 'up-1', 'down-1', 'up-2', 'down-2']
-          : ['down-0', 'up-0', 'down-1', 'up-1', 'down-2', 'up-2'];
-
-        let chosenLane = candidateLanes[0];
-        for (const lane of candidateLanes) {
-          if (rawX - laneLastRight[lane] > cardWidth * 0.58 + 14) {
-            chosenLane = lane;
-            break;
-          }
-        }
-        laneLastRight[chosenLane] = rawX + cardWidth * 0.5;
-
-        const [dir, levelStr] = chosenLane.split('-');
-        const level = parseInt(levelStr, 10);
-        const isUp = dir === 'up';
-        const stemH = stemHeights[level];
-
-        const timeLabel = formatShortTimeLabel(ev);
-        const isHighlighted = state.highlightedId === ev.id;
-
-        nodesHtml += `
-          <div class="timeline-node absolute top-1/2 cursor-pointer ${isHighlighted ? 'is-highlighted' : ''}"
-               data-id="${ev.id}"
-               style="left:${rawX}px; --node-color:${cat.color}; z-index:${20 + (3 - level)};">
-
-            <!-- 主軸上的分類圓點 (固定不縮放，防止抖動) -->
-            <div class="node-dot absolute top-0 left-0 -translate-x-1/2 -translate-y-1/2 w-3 h-3 rounded-full border-2 border-white shadow-sm"
-                 style="background-color:${cat.color};"></div>
-
-            <!-- 垂直連接引線 -->
-            <div class="node-stem absolute left-0 -translate-x-1/2 w-[1.5px] opacity-60"
-                 style="background-color:${cat.color}; ${isUp ? `bottom:0; height:${stemH}px;` : `top:0; height:${stemH}px;`}"></div>
-
-            <!-- 事件卡片 (位置完全固定不平移，消除 hover 邊緣抖動) -->
-            <div class="node-card absolute left-0 -translate-x-1/2 rounded-lg bg-white border border-[#d1d9e6] border-t-[3px] px-3 py-2 shadow-sm"
-                 style="width:${cardWidth}px; border-top-color:${cat.color}; ${isUp ? `bottom:${stemH}px;` : `top:${stemH}px;`}">
-              <div class="flex items-center justify-between gap-1.5 mb-0.5">
-                <span class="text-[11px] font-mono font-semibold" style="color:${cat.color};">${timeLabel}</span>
-                <span class="w-1.5 h-1.5 rounded-full shrink-0" style="background-color:${cat.color};"></span>
-              </div>
-              <div class="text-xs font-bold text-[#0b2545] break-words leading-snug">${escapeHtml(ev.title)}</div>
-              ${ev.endDate && ev.endDate !== ev.startDate ? `<div class="text-[10px] text-[#64748b] font-mono mt-0.5 truncate">→ ${ev.endDate}</div>` : ''}
-            </div>
-          </div>
-        `;
-      });
-
-      eventsLayer.innerHTML = nodesHtml;
-      bindNodeInteractions(eventsLayer);
       renderEventListDrawer(visibleEvents, filtered.length);
+      bindNodeInteractions(eventsLayer);
     }
 
     function formatShortTimeLabel(ev) {
-      if (isMultiYearScale()) {
-        const [y, m, d] = ev.startDate.split('-');
-        return `${y}/${parseInt(m, 10)}/${parseInt(d, 10)}`;
-      } else if (state.scale === 'year') {
-        const [, m, d] = ev.startDate.split('-');
-        return `${parseInt(m, 10)}/${parseInt(d, 10)}`;
-      } else if (state.scale === 'month') {
-        const [, , d] = ev.startDate.split('-');
-        return ev.startTime ? `${parseInt(d, 10)}日 ${ev.startTime}` : `${parseInt(d, 10)}日`;
-      } else {
-        return ev.startTime ? ev.startTime : '全天';
+      const formatDt = (dateStr, timeStr) => {
+        if (!dateStr) return '';
+        const parts = dateStr.split('-');
+        const y = parts[0];
+        const m = parseInt(parts[1], 10);
+        const d = parseInt(parts[2], 10);
+        if (state.scale === 'day' && timeStr) return timeStr;
+        if (state.scale === 'month') return `${m}/${d}${timeStr ? ' ' + timeStr : ''}`;
+        return `${y}/${m}/${d}`;
+      };
+      const start = formatDt(ev.startDate, ev.startTime);
+      if (ev.endDate && ev.endDate !== ev.startDate) {
+        return `${start} – ${formatDt(ev.endDate, ev.endTime)}`;
       }
+      return start;
     }
 
-    function renderTicks(layer, startMs, endMs, msToX) {
-      const y = state.cursorDate.getFullYear();
+    function renderTicks(layer, startMs, endMs, msToX, innerWidth, axisY = state.axisY) {
+      const y = clampEndYear(state.cursorDate.getFullYear());
       const m = state.cursorDate.getMonth();
       const d = state.cursorDate.getDate();
+      const spanMs = endMs - startMs;
       let html = '';
 
       if (isMultiYearScale()) {
-        const span = getMultiYearSpan();
-        const startY = state.anchorYear;
-        const labelStep = span > 60 ? 10 : (span > 30 ? 5 : (span > 16 ? 2 : 1));
-        for (let i = 0; i <= span; i++) {
-          const currY = startY + i;
-          const x = msToX(new Date(currY, 0, 1).getTime());
-          const showLabel = (i % labelStep === 0) || i === span;
-          html += `
-            <div class="absolute top-0 bottom-0" style="left:${x}px;">
-              <div class="absolute top-0 bottom-0 w-px ${showLabel ? 'bg-[#d1d9e6]' : 'bg-[#d1d9e6]/45'}"></div>
-              <div class="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-[1.5px] ${showLabel ? 'h-4 bg-[#0b2545]' : 'h-2.5 bg-[#64748b]'}"></div>
-              ${showLabel ? `<div class="absolute top-[50%] translate-y-3 -translate-x-1/2 text-[11px] font-mono text-[#0b2545] font-bold whitespace-nowrap">${currY}</div>` : ''}
-            </div>
-          `;
-          if (i < span && span <= 15) {
-            const qCount = span <= 5 ? 4 : 2;
-            for (let q = 1; q < qCount; q++) {
-              const monthIdx = q * (12 / qCount);
-              const qx = msToX(new Date(currY, monthIdx, 1).getTime());
+        const span = getEffectiveYearSpan();
+        const startY = Math.min(state.anchorYear, MAX_END_YEAR);
+        const totalDays = Math.max(1, spanMs / 86400000);
+        const pxPerDay = innerWidth / totalDays;
+        const pxPerMonth = pxPerDay * 30.4375;
+
+        const viewport = document.getElementById('timelineViewport');
+        const visLeft = (viewport ? viewport.scrollLeft : 0) - 300;
+        const visRight = visLeft + (viewport ? viewport.clientWidth : 1200) + 600;
+        const rawVisStartMs = startMs + ((visLeft - AXIS_PADDING_X) / innerWidth) * spanMs;
+        const rawVisEndMs = startMs + ((visRight - AXIS_PADDING_X) / innerWidth) * spanMs;
+
+        if (pxPerDay >= 24) {
+          const loopStart = new Date(Math.max(startMs, rawVisStartMs));
+          let curr = new Date(loopStart.getFullYear(), loopStart.getMonth(), loopStart.getDate());
+          const endDt = new Date(Math.min(endMs, rawVisEndMs + 86400000));
+          while (curr <= endDt) {
+            const x = msToX(curr.getTime());
+            if (x >= visLeft && x <= visRight) {
+              const isFirstOfMonth = curr.getDate() === 1;
+              const isJan1 = isFirstOfMonth && curr.getMonth() === 0;
               html += `
-                <div class="absolute top-0 bottom-0" style="left:${qx}px;">
-                  <div class="absolute top-0 bottom-0 w-px bg-[#d1d9e6]/30"></div>
-                  <div class="absolute top-1/2 -translate-y-1/2 w-px h-2 bg-[#94a3b8]"></div>
+                <div class="absolute top-0 bottom-0" style="left:${x}px;">
+                  <div class="absolute top-0 bottom-0 w-px ${isJan1 ? 'bg-[#0b2545]/35' : (isFirstOfMonth ? 'bg-[#d1d9e6]' : 'bg-[#d1d9e6]/45')}"></div>
+                  <div class="absolute -translate-y-1/2 -translate-x-1/2 w-[1px] ${isJan1 ? 'h-4 bg-[#0b2545]' : (isFirstOfMonth ? 'h-3 bg-[#0b2545]/80' : 'h-2 bg-[#94a3b8]')}" style="top:${axisY}px;"></div>
+                  <div class="absolute -translate-x-1/2 text-[10px] font-mono whitespace-nowrap ${isJan1 ? 'text-[#0b2545] font-bold' : (isFirstOfMonth ? 'text-[#0b2545] font-semibold' : 'text-[#64748b]')}" style="top:${axisY + 12}px;">
+                    ${isJan1 ? `${curr.getFullYear()}` : (isFirstOfMonth ? `${curr.getMonth() + 1}月` : `${curr.getMonth() + 1}/${curr.getDate()}`)}
+                  </div>
                 </div>
               `;
+            }
+            curr.setDate(curr.getDate() + 1);
+          }
+        } else if (pxPerMonth >= 36) {
+          const startVisY = Math.max(startY, new Date(Math.max(startMs, rawVisStartMs)).getFullYear());
+          const endVisY = Math.min(startY + span, new Date(Math.min(endMs, rawVisEndMs)).getFullYear() + 1);
+          for (let currY = startVisY; currY <= endVisY; currY++) {
+            const isEndY = currY === startY + span;
+            for (let mo = 0; mo < (isEndY ? 1 : 12); mo++) {
+              const x = msToX(new Date(currY, mo, 1).getTime());
+              if (x < visLeft || x > visRight) continue;
+              const isJan = mo === 0;
+              html += `
+                <div class="absolute top-0 bottom-0" style="left:${x}px;">
+                  <div class="absolute top-0 bottom-0 w-px ${isJan ? 'bg-[#0b2545]/30' : 'bg-[#d1d9e6]/60'}"></div>
+                  <div class="absolute -translate-y-1/2 -translate-x-1/2 w-[1.5px] ${isJan ? 'h-4 bg-[#0b2545]' : 'h-2.5 bg-[#64748b]'}" style="top:${axisY}px;"></div>
+                  <div class="absolute -translate-x-1/2 text-[11px] font-mono whitespace-nowrap ${isJan ? 'text-[#0b2545] font-bold' : 'text-[#475569]'}" style="top:${axisY + 12}px;">
+                    ${isJan ? currY : `${mo + 1}月`}
+                  </div>
+                </div>
+              `;
+            }
+          }
+        } else {
+          const labelStep = span > 60 ? 10 : (span > 30 ? 5 : (span > 16 ? 2 : 1));
+          for (let i = 0; i <= span; i++) {
+            const currY = startY + i;
+            const x = msToX(new Date(currY, 0, 1).getTime());
+            const showLabel = (i % labelStep === 0) || i === span;
+            html += `
+              <div class="absolute top-0 bottom-0" style="left:${x}px;">
+                <div class="absolute top-0 bottom-0 w-px ${showLabel ? 'bg-[#d1d9e6]' : 'bg-[#d1d9e6]/45'}"></div>
+                <div class="absolute -translate-y-1/2 -translate-x-1/2 w-[1.5px] ${showLabel ? 'h-4 bg-[#0b2545]' : 'h-2.5 bg-[#64748b]'}" style="top:${axisY}px;"></div>
+                ${showLabel ? `<div class="absolute -translate-x-1/2 text-[11px] font-mono text-[#0b2545] font-bold whitespace-nowrap" style="top:${axisY + 12}px;">${currY}</div>` : ''}
+              </div>
+            `;
+            if (i < span && span <= 15) {
+              const qCount = span <= 5 ? 4 : 2;
+              for (let q = 1; q < qCount; q++) {
+                const monthIdx = q * (12 / qCount);
+                const qx = msToX(new Date(currY, monthIdx, 1).getTime());
+                html += `
+                  <div class="absolute top-0 bottom-0" style="left:${qx}px;">
+                    <div class="absolute top-0 bottom-0 w-px bg-[#d1d9e6]/30"></div>
+                    <div class="absolute -translate-y-1/2 w-px h-2 bg-[#94a3b8]" style="top:${axisY}px;"></div>
+                  </div>
+                `;
+              }
             }
           }
         }
@@ -980,28 +1104,29 @@
           html += `
             <div class="absolute top-0 bottom-0" style="left:${x}px;">
               <div class="absolute top-0 bottom-0 w-px bg-[#d1d9e6]/70"></div>
-              <div class="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-[1.5px] h-4 bg-[#0b2545]"></div>
-              <div class="absolute top-[50%] translate-y-3 -translate-x-1/2 text-[11px] font-mono text-[#0b2545] font-semibold whitespace-nowrap">${months[i]}</div>
+              <div class="absolute -translate-y-1/2 -translate-x-1/2 w-[1.5px] h-4 bg-[#0b2545]" style="top:${axisY}px;"></div>
+              <div class="absolute -translate-x-1/2 text-[11px] font-mono text-[#0b2545] font-semibold whitespace-nowrap" style="top:${axisY + 12}px;">${months[i]}</div>
             </div>
           `;
           const midMs = new Date(y, i, 15).getTime();
           const mx = msToX(midMs);
-          html += `<div class="absolute top-1/2 -translate-y-1/2 w-px h-2 bg-[#94a3b8]" style="left:${mx}px;"></div>`;
+          html += `<div class="absolute -translate-y-1/2 w-px h-2 bg-[#94a3b8]" style="left:${mx}px; top:${axisY}px;"></div>`;
         }
         const endX = msToX(endMs);
-        html += `<div class="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-[1.5px] h-4 bg-[#0b2545]" style="left:${endX}px;"></div>`;
+        html += `<div class="absolute -translate-y-1/2 -translate-x-1/2 w-[1.5px] h-4 bg-[#0b2545]" style="left:${endX}px; top:${axisY}px;"></div>`;
       } else if (state.scale === 'month') {
-        const daysInMonth = new Date(y, m + 1, 0).getDate();
+        const fullY = state.cursorDate.getFullYear();
+        const daysInMonth = new Date(fullY, m + 1, 0).getDate();
         const weekdays = ['日','一','二','三','四','五','六'];
         for (let day = 1; day <= daysInMonth; day++) {
-          const dt = new Date(y, m, day);
+          const dt = new Date(fullY, m, day);
           const x = msToX(dt.getTime());
           const isWeekend = dt.getDay() === 0 || dt.getDay() === 6;
           html += `
             <div class="absolute top-0 bottom-0" style="left:${x}px;">
               <div class="absolute top-0 bottom-0 w-px ${isWeekend ? 'bg-[#8c2f39]/15' : 'bg-[#d1d9e6]/60'}"></div>
-              <div class="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-[1px] h-3.5 ${isWeekend ? 'bg-[#8c2f39]/70' : 'bg-[#0b2545]/70'}"></div>
-              <div class="absolute top-[50%] translate-y-3 -translate-x-1/2 flex flex-col items-center leading-tight">
+              <div class="absolute -translate-y-1/2 -translate-x-1/2 w-[1px] h-3.5 ${isWeekend ? 'bg-[#8c2f39]/70' : 'bg-[#0b2545]/70'}" style="top:${axisY}px;"></div>
+              <div class="absolute -translate-x-1/2 flex flex-col items-center leading-tight" style="top:${axisY + 11}px;">
                 <span class="text-[11px] font-mono font-semibold ${isWeekend ? 'text-[#8c2f39]' : 'text-[#0b2545]'}">${day}</span>
                 <span class="text-[9px] text-[#64748b]">${weekdays[dt.getDay()]}</span>
               </div>
@@ -1009,14 +1134,15 @@
           `;
         }
       } else {
+        const fullY = state.cursorDate.getFullYear();
         for (let h = 0; h <= 24; h++) {
-          const tickMs = new Date(y, m, d, h, 0, 0).getTime();
+          const tickMs = new Date(fullY, m, d, h, 0, 0).getTime();
           const x = msToX(tickMs);
           html += `
             <div class="absolute top-0 bottom-0" style="left:${x}px;">
-              <div class="absolute top-0 bottom-0 w-px ${h % 2 === 0 ? 'bg-[#d1d9e6]/70' : 'bg-[#d1d9e6]/35'}"></div>
-              <div class="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-[1px] ${h % 2 === 0 ? 'h-4 bg-[#0b2545]' : 'h-2.5 bg-[#64748b]'}"></div>
-              <div class="absolute top-[50%] translate-y-3 -translate-x-1/2 text-[11px] font-mono text-[#0b2545] font-medium whitespace-nowrap">${pad(h)}:00</div>
+              <div class="absolute top-0 bottom-0 w-px bg-[#d1d9e6]/60"></div>
+              <div class="absolute -translate-y-1/2 -translate-x-1/2 w-[1px] h-3.5 bg-[#0b2545]/70" style="top:${axisY}px;"></div>
+              <div class="absolute -translate-x-1/2 text-[11px] font-mono text-[#0b2545] font-semibold whitespace-nowrap" style="top:${axisY + 12}px;">${pad(h)}:00</div>
             </div>
           `;
         }
@@ -1032,10 +1158,13 @@
       const labelEl = document.getElementById('currentPeriodLabel');
       if (labelEl) {
         if (isMultiYearScale()) {
-          const span = getMultiYearSpan();
-          labelEl.textContent = `${state.anchorYear} – ${state.anchorYear + span - 1}（共 ${span} 年）`;
+          const span = getEffectiveYearSpan();
+          const startY = Math.min(state.anchorYear, MAX_END_YEAR);
+          const displayEnd = Math.min(startY + span - 1, MAX_END_YEAR);
+          labelEl.textContent = `${startY} – ${displayEnd}（共 ${span} 年）`;
         } else if (state.scale === 'year') {
-          labelEl.textContent = `${y} 年`;
+          const displayYear = clampEndYear(y);
+          labelEl.textContent = `${displayYear} 年`;
         } else if (state.scale === 'month') {
           labelEl.textContent = `${y} 年 ${m} 月`;
         } else {
@@ -1057,7 +1186,7 @@
         if (state.scale === 'custom') {
           customBar.classList.remove('hidden');
           customBar.classList.add('flex');
-          document.getElementById('customStartYearInput').value = state.anchorYear;
+          document.getElementById('customStartYearInput').value = Math.min(state.anchorYear, MAX_END_YEAR);
           document.getElementById('customYearsInput').value = state.customYears;
         } else {
           customBar.classList.add('hidden');
@@ -1160,7 +1289,6 @@
       });
     }
 
-    // 下方清單表格：完全比照歷史模式對比圖表 (深藍表頭 + 白/#f4f6f9 交錯列)
     // 左側獨立區塊清單：支援快速定位與直接重新編輯事件內容
     function renderEventListDrawer(visibleEvents, totalFilteredCount = visibleEvents.length) {
       const badge = document.getElementById('listCountBadge');
@@ -1188,14 +1316,19 @@
         return;
       }
 
+      const { startMs, endMs } = getViewportRangeMs();
+      const rangeStartY = new Date(startMs).getFullYear();
+      const rangeEndY = new Date(endMs - 1).getFullYear();
+      const rangeLabel = rangeStartY === rangeEndY ? `${rangeStartY}` : `${rangeStartY}–${rangeEndY}`;
+
       const hiddenNotice = hiddenCount > 0
         ? `<div class="px-3 py-2 rounded-lg bg-[#fef6e7] border border-[#e6c88a] text-[11px] text-[#8a5d19] flex items-center justify-between gap-2">
-            <span>另有 <strong>${hiddenCount}</strong> 筆事件在目前年份範圍（${state.anchorYear}–${state.anchorYear + getMultiYearSpan() - 1}）之外</span>
+            <span>另有 <strong>${hiddenCount}</strong> 筆事件在目前年份範圍（${rangeLabel}）之外</span>
           </div>`
         : '';
 
       drawer.innerHTML = hiddenNotice + visibleEvents.map((ev) => {
-        const cat = CATEGORIES[ev.category] || CATEGORIES.other;
+        const cat = CATEGORIES[ev.category] || CATEGORIES.politics;
         const active = state.highlightedId === ev.id;
         const endDisplay = (ev.endDate && ev.endDate !== ev.startDate) ? ` → ${ev.endDate}` : '';
         const countryLabel = ev.country || state.countries[0] || '台灣';
@@ -1244,33 +1377,42 @@
       if (!ev) return;
 
       state.highlightedId = eventId;
-      const node = document.querySelector(`.timeline-node[data-id="${eventId}"]`);
+      const card = document.querySelector(`.timeline-card[data-id="${eventId}"]`);
       const viewport = document.getElementById('timelineViewport');
 
-      if (node) {
-        const targetLeft = node.offsetLeft - viewport.clientWidth / 2;
-        viewport.scrollTo({ left: Math.max(0, targetLeft), behavior: 'smooth' });
-        document.querySelectorAll('.timeline-node').forEach(n => n.classList.remove('is-highlighted'));
-        node.classList.add('is-highlighted');
+      if (card) {
+        const cardCenterX = card.offsetLeft + card.offsetWidth / 2;
+        const cardCenterY = card.offsetTop + card.offsetHeight / 2;
+        const targetLeft = cardCenterX - viewport.clientWidth / 2;
+        const targetTop = cardCenterY - viewport.clientHeight / 2;
+        viewport.scrollTo({
+          left: Math.max(0, targetLeft),
+          top: Math.max(0, targetTop),
+          behavior: 'smooth'
+        });
+        document.querySelectorAll('.is-highlighted').forEach(n => n.classList.remove('is-highlighted'));
+        setEventHoverClass(eventId, 'is-highlighted', true);
       }
 
       if (openDetail) openDetailModal(eventId);
     }
 
     // ==============================================
-    // 6. 穩定不抖動的 Tooltip 與點擊詳情
+    // 5. 穩定不抖動的 Tooltip 與點擊詳情（同步高亮圓點＋引線＋卡片）
     // ==============================================
     function bindNodeInteractions(layer) {
       const tooltip = document.getElementById('hoverTooltip');
       let hideTimer = null;
 
-      layer.querySelectorAll('.timeline-node').forEach(node => {
-        const ev = state.events.find(e => e.id === node.dataset.id);
+      layer.querySelectorAll('.timeline-card').forEach(card => {
+        const id = card.dataset.id;
+        const ev = state.events.find(e => e.id === id);
         if (!ev) return;
-        const cat = CATEGORIES[ev.category] || CATEGORIES.other;
+        const cat = CATEGORIES[ev.category] || CATEGORIES.politics;
 
-        node.addEventListener('mouseenter', () => {
+        card.addEventListener('mouseenter', () => {
           clearTimeout(hideTimer);
+          setEventHoverClass(id, 'is-hovered', true);
           document.getElementById('tooltipCategory').textContent = cat.label;
           document.getElementById('tooltipCategory').style.cssText = `background:${cat.bgSoft}; color:${cat.color}; border:1px solid ${cat.border};`;
           document.getElementById('tooltipRange').textContent = `${ev.startDate}${ev.startTime ? ' ' + ev.startTime : ''}${ev.endDate && ev.endDate !== ev.startDate ? ' → ' + ev.endDate : ''}`;
@@ -1279,20 +1421,21 @@
           tooltip.classList.remove('hidden');
         });
 
-        node.addEventListener('mousemove', (e) => {
+        card.addEventListener('mousemove', (e) => {
           const x = Math.min(window.innerWidth - 304, e.clientX + 20);
           const y = Math.min(window.innerHeight - 150, e.clientY + 20);
           tooltip.style.left = `${x}px`;
           tooltip.style.top = `${y}px`;
         });
 
-        node.addEventListener('mouseleave', () => {
+        card.addEventListener('mouseleave', () => {
+          setEventHoverClass(id, 'is-hovered', false);
           hideTimer = setTimeout(() => {
             tooltip.classList.add('hidden');
           }, 40);
         });
 
-        node.addEventListener('click', (e) => {
+        card.addEventListener('click', (e) => {
           e.stopPropagation();
           tooltip.classList.add('hidden');
           openDetailModal(ev.id);
@@ -1301,20 +1444,24 @@
     }
 
     // ==============================================
-    // 7. 拖曳平移、滾輪縮放、雙擊刻度新增
+    // 6. 拖曳平移、滾輪縮放、雙擊刻度新增
     // ==============================================
     function initCanvasGestures() {
       const viewport = document.getElementById('timelineViewport');
       let isDragging = false;
       let startX = 0;
+      let startY = 0;
       let startScrollLeft = 0;
+      let startScrollTop = 0;
 
       viewport.addEventListener('mousedown', (e) => {
-        if (e.target.closest('.timeline-node')) return;
+        if (e.target.closest('.timeline-card')) return;
         isDragging = true;
         viewport.classList.add('is-dragging');
         startX = e.pageX - viewport.offsetLeft;
+        startY = e.pageY - viewport.offsetTop;
         startScrollLeft = viewport.scrollLeft;
+        startScrollTop = viewport.scrollTop;
       });
 
       window.addEventListener('mouseup', () => {
@@ -1326,20 +1473,21 @@
         if (!isDragging) return;
         e.preventDefault();
         const x = e.pageX - viewport.offsetLeft;
-        const walk = (x - startX) * 1.15;
-        viewport.scrollLeft = startScrollLeft - walk;
+        const y = e.pageY - viewport.offsetTop;
+        viewport.scrollLeft = startScrollLeft - (x - startX) * 1.15;
+        viewport.scrollTop = startScrollTop - (y - startY) * 1.0;
       });
 
       viewport.addEventListener('wheel', (e) => {
         if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
           e.preventDefault();
-          const delta = e.deltaY < 0 ? 0.12 : -0.12;
-          setZoom(state.zoom + delta, e.clientX);
+          const factor = e.deltaY < 0 ? 1.18 : (1 / 1.18);
+          setZoom(state.zoom * factor, e.clientX);
         }
       }, { passive: false });
 
       viewport.addEventListener('dblclick', (e) => {
-        if (e.target.closest('.timeline-node')) return;
+        if (e.target.closest('.timeline-card')) return;
         const canvasRect = document.getElementById('timelineCanvas').getBoundingClientRect();
         const clickX = e.clientX - canvasRect.left;
         const innerWidth = canvasRect.width - AXIS_PADDING_X * 2;
@@ -1352,27 +1500,57 @@
           state.scale === 'day' ? `${pad(targetDate.getHours())}:${pad(Math.floor(targetDate.getMinutes() / 15) * 15)}` : ''
         );
       });
+
+      let tickScrollRaf = null;
+      viewport.addEventListener('scroll', () => {
+        if (!isMultiYearScale()) return;
+        if (tickScrollRaf) cancelAnimationFrame(tickScrollRaf);
+        tickScrollRaf = requestAnimationFrame(() => {
+          const ticksLayer = document.getElementById('ticksLayer');
+          const innerWidth = Math.max(
+            viewport.clientWidth - AXIS_PADDING_X * 2,
+            Math.round(BASE_WIDTH_PER_SCALE[state.scale] * state.zoom)
+          );
+          const { startMs, endMs } = getViewportRangeMs();
+          const spanMs = endMs - startMs;
+          const msToX = (ms) => AXIS_PADDING_X + ((ms - startMs) / spanMs) * innerWidth;
+          renderTicks(ticksLayer, startMs, endMs, msToX, innerWidth, state.axisY);
+        });
+      });
     }
 
     function setZoom(newZoom, anchorClientX = null) {
-      const clamped = Math.min(2.6, Math.max(0.5, Math.round(newZoom * 100) / 100));
+      const clamped = Math.min(100, Math.max(0.5, Math.round(newZoom * 100) / 100));
       if (clamped === state.zoom) return;
 
       const viewport = document.getElementById('timelineViewport');
       const rect = viewport.getBoundingClientRect();
       const anchorX = anchorClientX !== null ? anchorClientX - rect.left : viewport.clientWidth / 2;
       const oldRatio = (viewport.scrollLeft + anchorX) / viewport.scrollWidth;
+      const oldAxisOffsetFromTop = state.axisY - viewport.scrollTop;
 
       state.zoom = clamped;
       renderAll();
 
       requestAnimationFrame(() => {
         viewport.scrollLeft = oldRatio * viewport.scrollWidth - anchorX;
+        viewport.scrollTop = Math.max(0, state.axisY - oldAxisOffsetFromTop);
+        if (isMultiYearScale()) {
+          const ticksLayer = document.getElementById('ticksLayer');
+          const innerWidth = Math.max(
+            viewport.clientWidth - AXIS_PADDING_X * 2,
+            Math.round(BASE_WIDTH_PER_SCALE[state.scale] * state.zoom)
+          );
+          const { startMs, endMs } = getViewportRangeMs();
+          const spanMs = endMs - startMs;
+          const msToX = (ms) => AXIS_PADDING_X + ((ms - startMs) / spanMs) * innerWidth;
+          renderTicks(ticksLayer, startMs, endMs, msToX, innerWidth, state.axisY);
+        }
       });
     }
 
     // ==============================================
-    // 8. 快速日期微調邏輯 & Modal 管理
+    // 7. 快速日期微調邏輯 & Modal 管理
     // ==============================================
     function nudgeStartDate(action) {
       const input = document.getElementById('startDate');
@@ -1473,7 +1651,7 @@
       const ev = state.events.find(e => e.id === id);
       if (!ev) return;
       state.activeDetailId = id;
-      const cat = CATEGORIES[ev.category] || CATEGORIES.other;
+      const cat = CATEGORIES[ev.category] || CATEGORIES.politics;
 
       const badge = document.getElementById('detailCategoryBadge');
       badge.style.cssText = `background:${cat.bgSoft}; color:${cat.color}; border:1px solid ${cat.border};`;
@@ -1539,7 +1717,7 @@
     }
 
     // ==============================================
-    // 9. 綁定控制列與鍵盤快捷鍵
+    // 8. 綁定控制列與鍵盤快捷鍵
     // ==============================================
     function initControls() {
       document.querySelectorAll('.scale-btn').forEach(btn => {
@@ -1560,52 +1738,70 @@
         };
       });
 
-      const applyCustomRange = () => {
-        const yVal = parseInt(document.getElementById('customYearsInput').value, 10);
-        const startVal = parseInt(document.getElementById('customStartYearInput').value, 10);
-        if (!isNaN(yVal) && yVal >= 1) {
-          state.customYears = Math.min(500, yVal);
+      const shiftPeriod = (dir) => {
+        if (isMultiYearScale()) {
+          const span = getMultiYearSpan();
+          const maxStart = Math.max(1, MAX_END_YEAR - span + 1);
+          const nextStart = state.anchorYear + dir * span;
+          if (dir > 0 && nextStart > maxStart) {
+            state.anchorYear = maxStart;
+            showToast(`已達結束年份最高上限 ${MAX_END_YEAR}（今年 +3 年）`);
+          } else {
+            state.anchorYear = Math.max(1, Math.min(nextStart, MAX_END_YEAR));
+          }
+        } else if (state.scale === 'year') {
+          const nextY = state.cursorDate.getFullYear() + dir;
+          if (dir > 0 && nextY > MAX_END_YEAR) {
+            showToast(`已達結束年份最高上限 ${MAX_END_YEAR}（今年 +3 年）`);
+            return;
+          }
+          state.cursorDate = new Date(Math.max(1, nextY), 0, 1);
+        } else if (state.scale === 'month') {
+          const next = new Date(state.cursorDate.getFullYear(), state.cursorDate.getMonth() + dir, 1);
+          if (dir > 0 && next.getFullYear() > MAX_END_YEAR) {
+            showToast(`已達結束年份最高上限 ${MAX_END_YEAR}（今年 +3 年）`);
+            return;
+          }
+          state.cursorDate = next;
+        } else {
+          const next = new Date(state.cursorDate.getFullYear(), state.cursorDate.getMonth(), state.cursorDate.getDate() + dir);
+          if (dir > 0 && next.getFullYear() > MAX_END_YEAR) {
+            showToast(`已達結束年份最高上限 ${MAX_END_YEAR}（今年 +3 年）`);
+            return;
+          }
+          state.cursorDate = next;
         }
-        if (!isNaN(startVal) && startVal >= 1) {
-          state.anchorYear = startVal;
-        }
-        state.scale = 'custom';
-        state.zoom = 1.0;
         saveSettings();
         renderAll();
         scrollToCenterOrToday();
-        showToast(`已切換並記住 ${state.anchorYear} – ${state.anchorYear + state.customYears - 1}（共 ${state.customYears} 年）`);
-      };
-
-      document.getElementById('applyCustomRangeBtn').onclick = applyCustomRange;
-      ['customYearsInput', 'customStartYearInput'].forEach(id => {
-        document.getElementById(id).addEventListener('keydown', (e) => {
-          if (e.key === 'Enter') {
-            e.preventDefault();
-            applyCustomRange();
-          }
-        });
-      });
-
-      const shiftPeriod = (dir) => {
-        const d = state.cursorDate;
-        if (isMultiYearScale()) {
-          state.anchorYear += dir * getMultiYearSpan();
-          saveSettings();
-        } else if (state.scale === 'year') {
-          state.cursorDate = new Date(d.getFullYear() + dir, d.getMonth(), 1);
-        } else if (state.scale === 'month') {
-          state.cursorDate = new Date(d.getFullYear(), d.getMonth() + dir, 1);
-        } else {
-          state.cursorDate = new Date(d.getFullYear(), d.getMonth(), d.getDate() + dir);
-        }
-        renderAll();
       };
 
       document.getElementById('prevPeriodBtn').onclick = () => shiftPeriod(-1);
       document.getElementById('nextPeriodBtn').onclick = () => shiftPeriod(1);
 
-      // 點擊區間標籤彈出「自訂想看的時間範圍」編輯視窗
+      const applyCustomRange = () => {
+        const yVal = parseInt(document.getElementById('customYearsInput').value, 10);
+        const startVal = parseInt(document.getElementById('customStartYearInput').value, 10);
+        const rawStart = (!isNaN(startVal) && startVal >= 1) ? startVal : state.anchorYear;
+        const safeStart = Math.min(rawStart, MAX_END_YEAR);
+        const requestedSpan = (!isNaN(yVal) && yVal >= 1) ? Math.min(500, yVal) : state.customYears;
+        const maxAllowedSpan = Math.max(1, MAX_END_YEAR - safeStart + 1);
+        const clampedSpan = Math.min(requestedSpan, maxAllowedSpan);
+
+        state.anchorYear = safeStart;
+        state.customYears = clampedSpan;
+        state.scale = 'custom';
+        state.zoom = 1.0;
+        saveSettings();
+        renderAll();
+        scrollToCenterOrToday();
+        if (rawStart > MAX_END_YEAR || requestedSpan > maxAllowedSpan) {
+          showToast(`結束年份最高上限為 ${MAX_END_YEAR}（今年 +3 年），已自動調整為 ${safeStart} – ${safeStart + clampedSpan - 1}`);
+        } else {
+          showToast(`已切換並記住 ${safeStart} – ${safeStart + clampedSpan - 1}（共 ${clampedSpan} 年）`);
+        }
+      };
+
       const periodPopover = document.getElementById('periodEditorPopover');
       const popoverStartInput = document.getElementById('popoverStartYear');
       const popoverEndInput = document.getElementById('popoverEndYear');
@@ -1614,8 +1810,11 @@
       const updatePopoverPreview = () => {
         const s = parseInt(popoverStartInput.value, 10);
         const e = parseInt(popoverEndInput.value, 10);
-        if (!isNaN(s) && !isNaN(e) && e >= s) {
-          popoverPreview.textContent = `將顯示 ${s} – ${e}（共 ${e - s + 1} 年）`;
+        if (!isNaN(s) && !isNaN(e) && s >= 1 && e >= s) {
+          const cappedS = Math.min(s, MAX_END_YEAR);
+          const cappedE = clampEndYear(e);
+          const note = (s > MAX_END_YEAR || e > MAX_END_YEAR) ? `（最高上限 ${MAX_END_YEAR}）` : '';
+          popoverPreview.textContent = `將顯示 ${cappedS} – ${cappedE}（共 ${cappedE - cappedS + 1} 年）${note}`;
           popoverPreview.classList.remove('text-[#8c2f39]');
           popoverPreview.classList.add('text-[#0b2545]');
         } else {
@@ -1625,9 +1824,12 @@
       };
 
       const openPeriodPopover = () => {
-        const currentStart = isMultiYearScale() ? state.anchorYear : state.cursorDate.getFullYear();
-        const currentEnd = isMultiYearScale() ? state.anchorYear + getMultiYearSpan() - 1 : state.cursorDate.getFullYear();
+        const { startMs, endMs } = getViewportRangeMs();
+        const currentStart = isMultiYearScale() ? Math.min(state.anchorYear, MAX_END_YEAR) : new Date(startMs).getFullYear();
+        const currentEnd = isMultiYearScale() ? Math.min(new Date(endMs - 1).getFullYear(), MAX_END_YEAR) : clampEndYear(state.cursorDate.getFullYear());
+        popoverStartInput.max = String(MAX_END_YEAR);
         popoverStartInput.value = currentStart;
+        popoverEndInput.max = String(MAX_END_YEAR);
         popoverEndInput.value = currentEnd;
         updatePopoverPreview();
         periodPopover.classList.remove('hidden');
@@ -1640,16 +1842,18 @@
       const applyPopoverRange = () => {
         const s = parseInt(popoverStartInput.value, 10);
         const e = parseInt(popoverEndInput.value, 10);
-        if (isNaN(s) || isNaN(e) || e < s) {
+        if (isNaN(s) || isNaN(e) || s < 1 || e < s) {
           showToast('請輸入有效的起始與結束年份');
           return;
         }
-        const span = e - s + 1;
-        state.anchorYear = s;
+        const cappedS = Math.min(s, MAX_END_YEAR);
+        const cappedE = clampEndYear(e);
+        const span = cappedE - cappedS + 1;
+        state.anchorYear = cappedS;
         state.customYears = Math.min(500, span);
         if (span === 1) {
           state.scale = 'year';
-          state.cursorDate = new Date(s, 0, 1);
+          state.cursorDate = new Date(cappedS, 0, 1);
         } else if (span === 5) {
           state.scale = '5y';
         } else if (span === 10) {
@@ -1662,7 +1866,11 @@
         closePeriodPopover();
         renderAll();
         scrollToCenterOrToday();
-        showToast(`已切換並記住 ${s} – ${e}（共 ${span} 年）`);
+        if (s > MAX_END_YEAR || e > MAX_END_YEAR) {
+          showToast(`結束年份最高上限為 ${MAX_END_YEAR}（今年 +3 年），已調整為 ${cappedS} – ${cappedE}`);
+        } else {
+          showToast(`已切換並記住 ${cappedS} – ${cappedE}（共 ${span} 年）`);
+        }
       };
 
       document.getElementById('currentPeriodBtn').onclick = (e) => {
@@ -1673,68 +1881,39 @@
       document.getElementById('closePeriodPopoverBtn').onclick = closePeriodPopover;
       document.getElementById('cancelPeriodPopoverBtn').onclick = closePeriodPopover;
       document.getElementById('applyPeriodPopoverBtn').onclick = applyPopoverRange;
-      popoverStartInput.oninput = updatePopoverPreview;
-      popoverEndInput.oninput = updatePopoverPreview;
-      [popoverStartInput, popoverEndInput].forEach(inp => {
-        inp.addEventListener('keydown', (e) => {
-          if (e.key === 'Enter') {
-            e.preventDefault();
-            applyPopoverRange();
-          } else if (e.key === 'Escape') {
-            closePeriodPopover();
-          }
-        });
-      });
+      document.getElementById('applyCustomRangeBtn').onclick = applyCustomRange;
+      popoverStartInput.addEventListener('input', updatePopoverPreview);
+      popoverEndInput.addEventListener('input', updatePopoverPreview);
       document.addEventListener('click', (e) => {
-        if (!periodPopover.classList.contains('hidden') && !e.target.closest('#periodEditorPopover') && !e.target.closest('#currentPeriodBtn')) {
+        if (!periodPopover.classList.contains('hidden') && !periodPopover.contains(e.target) && !e.target.closest('#currentPeriodBtn')) {
           closePeriodPopover();
         }
       });
 
-      window.addEventListener('keydown', (e) => {
-        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
-          e.preventDefault();
-          saveEvents();
-          saveSettings();
-          showToast(`已儲存 ${state.events.length} 筆事件紀錄與目前範圍設定`);
-          return;
-        }
-        if (['INPUT', 'TEXTAREA'].includes(document.activeElement.tagName)) return;
-        if (e.key === 'ArrowLeft') shiftPeriod(-1);
-        if (e.key === 'ArrowRight') shiftPeriod(1);
-      });
-
-      document.getElementById('saveBtn').onclick = () => {
+      const handleManualSave = () => {
         saveEvents();
         saveSettings();
-        showToast(`已儲存 ${state.events.length} 筆事件紀錄與目前範圍設定`);
+        showToast(`已儲存目前所有事件（共 ${state.events.length} 筆）`);
       };
-
-      // 匯出 JSON 備份檔
+      document.getElementById('saveBtn').onclick = handleManualSave;
       document.getElementById('exportBtn').onclick = () => {
-        if (state.events.length === 0) {
-          showToast('目前沒有任何事件可匯出');
-          return;
-        }
-        try {
-          const dataStr = JSON.stringify(state.events, null, 2);
-          const blob = new Blob([dataStr], { type: 'application/json;charset=utf-8' });
-          const url = URL.createObjectURL(blob);
-          const a = document.createElement('a');
-          a.href = url;
-          a.download = `chronos_timeline_backup_${formatDateStr(TODAY)}.json`;
-          document.body.appendChild(a);
-          a.click();
-          document.body.removeChild(a);
-          URL.revokeObjectURL(url);
-          showToast(`已匯出 ${state.events.length} 筆事件備份`);
-        } catch (err) {
-          console.error('匯出失敗', err);
-          showToast('匯出失敗，請稍後再試');
-        }
+        const payload = JSON.stringify({
+          exportedAt: new Date().toISOString(),
+          countries: state.countries,
+          events: state.events
+        }, null, 2);
+        const blob = new Blob([payload], { type: 'application/json;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `chronos_timeline_${formatDateStr(TODAY)}.json`;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+        showToast(`已匯出 ${state.events.length} 筆事件為 JSON 備份檔`);
       };
 
-      // 匯入 JSON 備份檔（相容舊分類與無 country 欄位格式）
       const importFileInput = document.getElementById('importFileInput');
       document.getElementById('importBtn').onclick = () => {
         importFileInput.value = '';
@@ -1804,10 +1983,11 @@
             });
 
             if (addedCount > 0) {
-              // 若匯入包含多年歷史事件，自動擴展時間軸範圍以完整顯示
               if (minYear < Infinity && maxYear > -Infinity && maxYear > minYear) {
-                state.anchorYear = minYear;
-                state.customYears = Math.min(500, Math.max(1, maxYear - minYear + 1));
+                const cappedStart = Math.min(minYear, MAX_END_YEAR);
+                const cappedEnd = Math.max(cappedStart, clampEndYear(maxYear));
+                state.anchorYear = cappedStart;
+                state.customYears = Math.min(500, Math.max(1, cappedEnd - cappedStart + 1));
                 state.scale = 'custom';
               }
               saveEvents();
@@ -1829,7 +2009,7 @@
         state.cursorDate = new Date(TODAY.getFullYear(), TODAY.getMonth(), TODAY.getDate());
         if (state.scale === '5y') state.anchorYear = TODAY.getFullYear() - 4;
         else if (state.scale === '10y') state.anchorYear = TODAY.getFullYear() - 9;
-        else if (state.scale === 'custom') state.anchorYear = TODAY.getFullYear() - Math.floor(state.customYears / 2);
+        else if (state.scale === 'custom') state.anchorYear = Math.max(1, TODAY.getFullYear() - Math.floor(state.customYears / 2));
         saveSettings();
         renderAll();
         scrollToCenterOrToday();
@@ -1837,20 +2017,50 @@
       };
 
       document.getElementById('clearAllEventsBtn').onclick = askClearAllEvents;
-      document.getElementById('zoomInBtn').onclick = () => setZoom(state.zoom + 0.2);
-      document.getElementById('zoomOutBtn').onclick = () => setZoom(state.zoom - 0.2);
+      document.getElementById('zoomInBtn').onclick = () => setZoom(state.zoom + (state.zoom >= 10 ? 2 : 0.5));
+      document.getElementById('zoomOutBtn').onclick = () => setZoom(state.zoom - (state.zoom > 10 ? 2 : 0.5));
 
-      // 快速微調按鈕
+      const zoomSlider = document.getElementById('zoomSlider');
+      if (zoomSlider) {
+        zoomSlider.addEventListener('input', (e) => {
+          setZoom(parseFloat(e.target.value));
+        });
+      }
+
+      const searchInput = document.getElementById('searchInput');
+      const clearSearchBtn = document.getElementById('clearSearchBtn');
+      if (searchInput && clearSearchBtn) {
+        searchInput.addEventListener('input', (e) => {
+          state.searchQuery = e.target.value;
+          clearSearchBtn.classList.toggle('hidden', !state.searchQuery);
+          renderAll();
+        });
+        clearSearchBtn.onclick = () => {
+          state.searchQuery = '';
+          searchInput.value = '';
+          clearSearchBtn.classList.add('hidden');
+          renderAll();
+        };
+      }
+
+      const toggleDrawerBtn = document.getElementById('toggleDrawerBtn');
+      if (toggleDrawerBtn) {
+        toggleDrawerBtn.onclick = () => {
+          state.drawerOpen = !state.drawerOpen;
+          const chevron = document.getElementById('drawerChevron');
+          if (chevron) chevron.classList.toggle('rotate-180', state.drawerOpen);
+          renderAll();
+        };
+      }
+
       document.querySelectorAll('.nudge-btn').forEach(btn => {
         btn.onclick = () => nudgeStartDate(btn.dataset.nudge);
       });
 
-      // 跨日開關
       document.getElementById('hasEndDateToggle').onchange = (e) => {
         syncEndDateVisibility(e.target.checked);
       };
 
-      // 綁定月曆圖示按鈕（支援直接打字 + 選單雙模式）
       const bindDatePicker = (textId, btnId, nativeId) => {
         const textInput = document.getElementById(textId);
         const btn = document.getElementById(btnId);
@@ -1980,7 +2190,6 @@
         focusEventOnTimeline(payload.id, false);
       };
 
-      // 新增國家版面彈窗控制
       const countryModal = document.getElementById('countryModal');
       const closeCountryModal = () => {
         countryModal.classList.add('hidden');
@@ -2023,17 +2232,25 @@
         });
       });
 
+      window.addEventListener('keydown', (e) => {
+        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+          e.preventDefault();
+          handleManualSave();
+        }
+      });
+
       window.addEventListener('resize', () => renderAll());
     }
 
     function scrollToCenterOrToday() {
       const viewport = document.getElementById('timelineViewport');
       const todayEl = document.querySelector('.today-indicator-line');
+      const targetTop = Math.max(0, state.axisY - viewport.clientHeight / 2);
       if (todayEl) {
         const left = todayEl.offsetLeft - viewport.clientWidth / 2;
-        viewport.scrollTo({ left: Math.max(0, left), behavior: 'smooth' });
+        viewport.scrollTo({ left: Math.max(0, left), top: targetTop, behavior: 'smooth' });
       } else {
-        viewport.scrollTo({ left: 0, behavior: 'smooth' });
+        viewport.scrollTo({ left: 0, top: targetTop, behavior: 'smooth' });
       }
     }
 
